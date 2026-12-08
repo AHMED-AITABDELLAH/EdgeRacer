@@ -1,0 +1,43 @@
+# Sensor configuration
+sensor:
+  sample_rate: 100
+  channels:
+    - gyro_x
+    - gyro_y
+    - gyro_z
+    - accel_x
+    - accel_y
+    - accel_z
+
+# Window configuration
+window:
+  duration: 1.0
+  overlap: 0.5
+
+# Dataset generation
+dataset:
+  number_of_recordings: 20
+  recording_duration: 60
+  random_seed: 42
+
+# Simulated action classes
+actions:
+  - NEUTRAL
+  - STEER_LEFT
+  - STEER_RIGHT
+  - ACCELERATE
+  - BRAKE
+  - COMBINED
+
+# Simulation parameters
+simulation:
+  min_segment_duration: 1.5
+  max_segment_duration: 4.0
+
+# Output configuration
+output:
+  raw_directory: ml/datasets/raw
+  processed_directory: ml/datasets/processed
+  save_raw_csv: true
+  save_processed_csv: true
+  save_processed_npz: true
