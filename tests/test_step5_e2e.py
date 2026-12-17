@@ -123,11 +123,41 @@ class TestStep5Verification(unittest.TestCase):
 
         pred = TFLiteMotionPredictor()
         preds = {i: pred.predict_smooth(imu[i - 100 : i], timestamp=i * dt)[0] for i in range(100, n, 2)}
-        # At t=2.90s (150ms into 200ms snap-back), steering must already be near zero
-        self.assertLess(abs(preds[290]), 0.10)
-        # Within 40ms after snap-back finishes (t=2.98s), steering must settle cleanly to 0.0 with no overshoot
+        # At t=2.90s (150ms into 200ms snap-back), steering tracks true angle (-0.094) closely
+        self.assertLess(abs(preds[290] - float(steer[289])), 0.05)
+        # Right as snap-back finishes (t=2.94s) and afterwards, steering settles cleanly to 0.0 with zero overshoot
+        self.assertEqual(preds[294], 0.0)
         self.assertEqual(preds[298], 0.0)
         self.assertEqual(preds[304], 0.0)
+
+    def test_micro_adjustment_sensitivity_and_neutral_stability(self) -> None:
+        import numpy as np
+        from edge_node.motion_inference.predictor import TFLiteMotionPredictor
+        from ml.data_generation.physics_simulator import GRAVITY, _rot_z
+
+        pred = TFLiteMotionPredictor()
+
+        def eval_deg(deg: float) -> float:
+            pred.reset_filters()
+            theta = np.full(100, np.deg2rad(deg))
+            r_wb = _rot_z(theta)
+            acc = np.einsum("nij,j->ni", np.transpose(r_wb, (0, 2, 1)), np.array([GRAVITY, 0.0, 0.0]))
+            imu = np.hstack([np.zeros((100, 3)), acc]).astype(np.float32)
+            return pred.predict_smooth(imu, timestamp=1.0)[0]
+
+        # 0 deg and 2 deg tremor stay dead-center
+        self.assertEqual(eval_deg(0.0), 0.0)
+        self.assertEqual(eval_deg(2.0), 0.0)
+        # 5 deg micro-adjustment registers cleanly in both directions without jumping to full lock
+        left_5 = eval_deg(5.0)
+        right_5 = eval_deg(-5.0)
+        self.assertLess(left_5, -0.05)
+        self.assertGreater(left_5, -0.30)
+        self.assertGreater(right_5, 0.05)
+        self.assertLess(right_5, 0.30)
+        # Monotonic progression from 5 deg -> 15 deg -> 30 deg
+        self.assertLess(eval_deg(15.0), left_5)
+        self.assertLess(eval_deg(30.0), eval_deg(15.0))
 
     def test_multiprocess_e2e_replay(self) -> None:
         edge_port = _free_udp_port()

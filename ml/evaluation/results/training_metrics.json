@@ -1,55 +1,55 @@
 {
   "params": 38386,
-  "epochs_ran": 35,
-  "test_steer_mae": 0.08526884764432907,
-  "test_long_mae": 0.08261165022850037,
-  "test_steer_rmse": 0.11621742695569992,
-  "test_long_rmse": 0.1517389416694641,
+  "epochs_ran": 24,
+  "test_steer_mae": 0.08555204421281815,
+  "test_long_mae": 0.0546744167804718,
+  "test_steer_rmse": 0.11431965976953506,
+  "test_long_rmse": 0.08833080530166626,
   "per_combination": {
     "LEFT+ACCEL": {
-      "count": 229,
-      "steer_mae": 0.13987773656845093,
-      "long_mae": 0.20670762658119202
+      "count": 253,
+      "steer_mae": 0.12290708720684052,
+      "long_mae": 0.1441514492034912
     },
     "LEFT+BRAKE": {
-      "count": 353,
-      "steer_mae": 0.10166283696889877,
-      "long_mae": 0.1327919214963913
+      "count": 405,
+      "steer_mae": 0.12785054743289948,
+      "long_mae": 0.08297059684991837
     },
     "LEFT+NONE": {
-      "count": 649,
-      "steer_mae": 0.09485196322202682,
-      "long_mae": 0.02348935604095459
+      "count": 652,
+      "steer_mae": 0.08812291920185089,
+      "long_mae": 0.020815392956137657
     },
     "NONE+ACCEL": {
-      "count": 162,
-      "steer_mae": 0.06157633662223816,
-      "long_mae": 0.1643374115228653
+      "count": 240,
+      "steer_mae": 0.11523643881082535,
+      "long_mae": 0.10761949419975281
     },
     "NONE+BRAKE": {
-      "count": 262,
-      "steer_mae": 0.07673239707946777,
-      "long_mae": 0.09157288819551468
+      "count": 237,
+      "steer_mae": 0.08433733880519867,
+      "long_mae": 0.1043960452079773
     },
     "NONE+NONE": {
-      "count": 532,
-      "steer_mae": 0.023155706003308296,
-      "long_mae": 0.015585203655064106
+      "count": 794,
+      "steer_mae": 0.02221022918820381,
+      "long_mae": 0.012056225910782814
     },
     "RIGHT+ACCEL": {
-      "count": 272,
-      "steer_mae": 0.12602421641349792,
-      "long_mae": 0.2760202884674072
+      "count": 134,
+      "steer_mae": 0.11722708493471146,
+      "long_mae": 0.1280871480703354
     },
     "RIGHT+BRAKE": {
-      "count": 327,
-      "steer_mae": 0.10562628507614136,
-      "long_mae": 0.10238827019929886
+      "count": 183,
+      "steer_mae": 0.18355530500411987,
+      "long_mae": 0.0829988494515419
     },
     "RIGHT+NONE": {
-      "count": 760,
-      "steer_mae": 0.08114338666200638,
-      "long_mae": 0.021079158410429955
+      "count": 648,
+      "steer_mae": 0.07478047162294388,
+      "long_mae": 0.02736850082874298
     }
   }
 }

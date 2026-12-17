@@ -84,7 +84,7 @@ class TFLiteMotionPredictor:
         self,
         model_path: Path = DEFAULT_TFLITE_PATH,
         norm_path: Path = DEFAULT_NORM_PATH,
-        steer_deadzone: float = 0.08,
+        steer_deadzone: float = 0.04,
         long_deadzone: float = 0.12,
     ) -> None:
         self.interpreter = tf.lite.Interpreter(model_path=str(model_path))

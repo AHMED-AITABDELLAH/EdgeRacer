@@ -94,6 +94,24 @@ class TestEdgeAndDestination(unittest.TestCase):
         held_rev = mapper.apply(rev_state, is_stale=False, now=1.25)
         self.assertEqual(held_rev, {"D", "W"})
 
+        # Micro-adjustment pulse width: small steering (-0.10) emits >= 2-tick (20 ms) pulses
+        micro_mapper = GameControlMapper(MockKeyBackend())
+        micro_state = ControlStateMessage(4, 1.4, True, steering=-0.10, longitudinal=0.0)
+        seq = ["A" in micro_mapper.apply(micro_state, is_stale=False, now=2.0 + k * 0.01) for k in range(40)]
+        self.assertTrue(any(seq))
+        # Every ON run must be at least 2 consecutive ticks (20 ms)
+        runs = []
+        cur = 0
+        for on in seq:
+            if on:
+                cur += 1
+            elif cur:
+                runs.append(cur)
+                cur = 0
+        if cur:
+            runs.append(cur)
+        self.assertTrue(all(r >= 2 for r in runs), f"Expected >=2-tick pulses, got {runs}")
+
         # Stale state releases all keys immediately
         held_stale = mapper.apply(mid_state, is_stale=True, now=1.30)
         self.assertEqual(held_stale, set())

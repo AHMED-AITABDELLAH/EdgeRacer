@@ -112,5 +112,20 @@
   - Fast `0.20s` snap-back (`-0.8 -> 0.0`) reaches `0.000` right at completion and settles cleanly with zero overshoot.
 - **Verification:** `python -m unittest discover -s tests -v` — **28/28 tests passed**.
 
+### Step 6c — Micro-Adjustment Precision & 20 ms Pulse Quantum
+- **Status:** Completed & Tested
+- **User Feedback Addressed:** Second live game test felt snappy, but small steering angles (`< 8°`) felt dead so micro-adjustments were hard to make.
+- **Root Cause Diagnosed:**
+  - Verified `keras_fp32` vs `tflite_quant` differed by only `0.000–0.004` (quantization was **not** the cause).
+  - Simulator `base_roll` (`±3.5°`) + minimum `step_hold` magnitude (`0.15`) taught the CNN to treat `0°–5°` as `0.0`, `predictor.py` applied a `0.08` deadzone, and `mapper.py` emitted `10 ms` single-tick taps that 60 FPS games can miss between frames.
+- **What was changed:**
+  - **Simulator & Retrained AI (`ml/data_generation/physics_simulator.py`):** Added dedicated `micro_adjust` segments (`0.06–0.25`, `~2.5°–9°`), tightened post-calibration `base_roll` to `±1.0°` and `max_steer_rad` to `24°–40°`, and retrained/re-quantized `motion_cnn_v2_quant.tflite` (`53.4 KB`, `0.0209 ms` latency, longitudinal MAE improved `0.0826 -> 0.0546`).
+  - **Predictor (`edge_node/motion_inference/predictor.py`):** Lowered `steer_deadzone` from `0.08` -> `0.04` (keeps `0°–2°` at `0.000` while passing `3°+` micro-adjustments).
+  - **Mapper (`destination/game_controller/mapper.py`):** Set `steer_gamma=0.90`, `steer_min_duty=0.10`, `steer_full_lock=0.90`, and added `steer_min_pulse_ticks=2` (`>= 20 ms` pulse quantum at 100 Hz) with instant reset on zero-crossing/reversal.
+- **Measured Improvements:**
+  - Angle response curve: `0° -> 0.000`, `2° -> 0.000`, `3° -> 12.0% duty`, `5° -> 23.1% duty`, `10° -> 34.3% duty`, `20° -> 76.5% duty`, `40° -> 100%`.
+  - `steer_corr = 0.9978`, `sbend_corr = 0.9981`, `sbend_lag_ms = 0.0 ms`, `jerk_reduction_pct = 49.1%`, `pull_hold` steering leakage dropped `0.173 -> 0.024`.
+- **Verification:** `python -m unittest discover -s tests -v` — **29/29 tests passed** (including new `test_micro_adjustment_sensitivity_and_neutral_stability` and `>= 20 ms` pulse-width test).
+
 ### Step 7 — Camera Modality & Asphalt Legends Live Integration
 - **Status:** Deferred (ready whenever you want to test live phone streaming on the dashboard, add Smartphone 2 camera gestures, or bind Asphalt Legends)

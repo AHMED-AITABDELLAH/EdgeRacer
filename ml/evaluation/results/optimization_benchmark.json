@@ -1,23 +1,23 @@
 {
   "keras_fp32": {
     "size_kb": 525.27,
-    "steer_mae": 0.08527,
-    "long_mae": 0.08261,
-    "mean_latency_ms": 12.5957,
-    "p95_latency_ms": 13.7137
+    "steer_mae": 0.08555,
+    "long_mae": 0.05467,
+    "mean_latency_ms": 19.2315,
+    "p95_latency_ms": 28.6936
   },
   "tflite_fp32": {
     "size_kb": 159.02,
-    "steer_mae": 0.08527,
-    "long_mae": 0.08261,
-    "mean_latency_ms": 0.0167,
-    "p95_latency_ms": 0.0169
+    "steer_mae": 0.08555,
+    "long_mae": 0.05467,
+    "mean_latency_ms": 0.0168,
+    "p95_latency_ms": 0.0175
   },
   "tflite_quant": {
     "size_kb": 53.4,
-    "steer_mae": 0.08544,
-    "long_mae": 0.0824,
-    "mean_latency_ms": 0.0105,
-    "p95_latency_ms": 0.0107
+    "steer_mae": 0.08563,
+    "long_mae": 0.0546,
+    "mean_latency_ms": 0.0209,
+    "p95_latency_ms": 0.0247
   }
 }

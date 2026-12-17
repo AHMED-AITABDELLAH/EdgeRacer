@@ -78,14 +78,37 @@ def _generate_smooth_axis_trajectory(
 
     while idx < n_samples:
         mode = rng.choice(
-            ["step_hold", "sweep", "snap_counter", "neutral"],
-            p=[0.40, 0.25 if include_sweeps else 0.0, 0.20 if include_sweeps else 0.10, 0.15 if include_sweeps else 0.50],
+            ["step_hold", "micro_adjust", "sweep", "snap_counter", "neutral"],
+            p=[
+                0.30,
+                0.20 if include_sweeps else 0.05,
+                0.20 if include_sweeps else 0.0,
+                0.18 if include_sweeps else 0.10,
+                0.12 if include_sweeps else 0.55,
+            ],
         )
         if mode == "neutral":
             next_val = 0.0
             trans_s = rng.uniform(0.15, 0.55)
             hold_s = rng.uniform(1.0, 2.8)
             trans_n = max(5, int(trans_s * sample_rate_hz))
+            hold_n = max(10, int(hold_s * sample_rate_hz))
+            end_trans = min(idx + trans_n, n_samples)
+            u = np.linspace(0.0, 1.0, end_trans - idx, endpoint=True)
+            target[idx:end_trans] = current_val + (next_val - current_val) * _minimum_jerk_blend(u)
+            idx = end_trans
+            end_hold = min(idx + hold_n, n_samples)
+            target[idx:end_hold] = next_val
+            idx = end_hold
+            current_val = next_val
+        elif mode == "micro_adjust":
+            # Fine lane corrections (2.5 - 9 deg) so the CNN resolves small angles cleanly
+            sign = rng.choice([-1.0, 1.0])
+            mag = rng.uniform(0.06, 0.25)
+            next_val = float(sign * mag)
+            trans_s = rng.uniform(0.12, 0.35)
+            hold_s = rng.uniform(0.8, 2.2)
+            trans_n = max(4, int(trans_s * sample_rate_hz))
             hold_n = max(10, int(hold_s * sample_rate_hz))
             end_trans = min(idx + trans_n, n_samples)
             u = np.linspace(0.0, 1.0, end_trans - idx, endpoint=True)
@@ -184,15 +207,15 @@ def generate_recording(
     longitudinal = _generate_smooth_axis_trajectory(n_samples, cfg.sample_rate_hz, rng, include_sweeps=False)
 
     # Per-session user ergonomics & sensitivity variation (calibrated from real clips)
-    max_steer_rad = np.deg2rad(rng.uniform(26.0, 48.0))
+    max_steer_rad = np.deg2rad(rng.uniform(24.0, 40.0))
     max_pull_rad = np.deg2rad(rng.uniform(35.0, 68.0))
     max_push_rad = np.deg2rad(rng.uniform(8.0, 32.0))
 
     # Residual grip offset + natural accidental wrist coupling during pure actions
     if calibrated_frame:
-        base_pitch = cfg.canonical_pitch_rad + np.deg2rad(rng.uniform(-3.5, 3.5))
-        base_roll = cfg.canonical_roll_rad + np.deg2rad(rng.uniform(-3.5, 3.5))
-        base_yaw = np.deg2rad(rng.uniform(-3.0, 3.0))
+        base_pitch = cfg.canonical_pitch_rad + np.deg2rad(rng.uniform(-1.5, 1.5))
+        base_roll = cfg.canonical_roll_rad + np.deg2rad(rng.uniform(-1.0, 1.0))
+        base_yaw = np.deg2rad(rng.uniform(-2.0, 2.0))
     else:
         base_pitch = cfg.canonical_pitch_rad + np.deg2rad(rng.uniform(-12.0, 12.0))
         base_roll = cfg.canonical_roll_rad + np.deg2rad(rng.uniform(-8.0, 8.0))
