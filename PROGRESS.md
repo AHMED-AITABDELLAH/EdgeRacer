@@ -135,5 +135,19 @@
   - Updated `README.md` with one-command quick-start examples.
 - **Verification:** `python -m unittest discover -s tests -v` — **31/31 tests passed**.
 
+### Step 6e — 3-Output PD Motion AI (Angle + CNN Velocity Lead & Counter-Steer)
+- **Status:** Completed & Tested
+- **Goal:** Enable precise lane-keeping and instant counter-steering (rotating back right while still tilted left immediately cancels left steering before crossing `0°`, with zero center drift when held still).
+- **What was changed:**
+  - **Simulator & Dataset (`ml/data_generation/physics_simulator.py`, `ml/preprocessing/dataset_builder.py`):** Added normalized `steering_velocity` (`d(steer)/dt / 3.0` in `[-1, 1]`) as the 3rd target channel, including exact sign-flipping in left-right mirror augmentation.
+  - **3-Output 1D CNN & Quantization (`ml/training/train_motion_model.py`, `ml/optimization/quantize_and_benchmark.py`):** Trained `edgeracer_motion_cnn_v2` with 3 continuous `tanh` outputs `[steering_angle, longitudinal, steering_velocity]` and exported `motion_cnn_v2_quant.tflite` (`53.66 KB`, `0.0106 ms` CPU latency).
+  - **PD + Counter-Steer Predictor (`edge_node/motion_inference/predictor.py`):** Added `predict_raw_pd`, C1 soft-deadzone velocity filtering (`vel_deadzone=0.05`), gentle turn-in lead (`vel_lead_gain=0.04`), and smooth counter-steer cancellation (`vel_counter_gain=0.28`, clamped at `0.0` to prevent snap-back overshoot).
+- **Issues Found & Fixed During Testing:**
+  - *Issue 1:* Initial aggressive gains (`0.25` / `0.65`) with a hard velocity deadzone caused `-120 ms` over-anticipation and `-134%` jerk increase. **Fix:** Switched to C1 soft-deadzone velocity filtering, tuned gains to `0.04` / `0.28`, and clamped counter-steer cancellation at `0.0` -> jerk reduction improved to **`51.7%`** with `steer_corr = 0.9928` and `sbend_corr = 0.9897`.
+- **Metrics & Verification:**
+  - Held-out test MAE: `steering = 0.0850`, `longitudinal = 0.0514`, `velocity = 0.0319` (`RMSE = 0.0624`).
+  - Counter-steer probe (`-0.75 -> -0.30` without crossing `0°`): cancels left steering `> 0.15` ahead of raw angle while rotating right, then settles cleanly back to `-0.25` when held still.
+  - Full test suite: `python -m unittest discover -s tests -v` — **32/32 tests passed**.
+
 ### Step 7 — Camera Modality & Asphalt Legends Live Integration
 - **Status:** Deferred (ready whenever you want to test live phone streaming on the dashboard, add Smartphone 2 camera gestures, or bind Asphalt Legends)

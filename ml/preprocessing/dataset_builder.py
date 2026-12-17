@@ -89,13 +89,15 @@ def build_dataset(
     combo_train = np.concatenate(splits["train"]["combo"], axis=0)
 
     # Exact physical left-right mirror augmentation on training split only:
-    # Negating steering flips gyro_x (yaw), gyro_z (roll), and accel_y (lateral gravity).
+    # Negating steering flips gyro_x (yaw), gyro_z (roll), accel_y (lateral gravity),
+    # and both steering angle (col 0) and steering velocity (col 2).
     x_mirror = x_train.copy()
     x_mirror[:, :, 0] *= -1.0  # gyro_x
     x_mirror[:, :, 2] *= -1.0  # gyro_z
     x_mirror[:, :, 4] *= -1.0  # accel_y
     y_mirror = y_train.copy()
     y_mirror[:, 0] *= -1.0
+    y_mirror[:, 2] *= -1.0
     combo_mirror = combo_label(y_mirror[:, 0], y_mirror[:, 1])
 
     x_train = np.concatenate([x_train, x_mirror], axis=0)

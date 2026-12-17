@@ -43,7 +43,7 @@ class TestMotionModelPipeline(unittest.TestCase):
             out = interpreter.get_tensor(out_idx)[0]
         avg_ms = (time.perf_counter() - t0) * 1000.0 / 100.0
 
-        self.assertEqual(out.shape, (2,))
+        self.assertEqual(out.shape, (3,))
         self.assertLess(avg_ms, 2.0, f"TFLite CPU latency too high: {avg_ms:.3f} ms")
 
     def test_held_out_metrics_within_target(self) -> None:
@@ -52,6 +52,7 @@ class TestMotionModelPipeline(unittest.TestCase):
         metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
         self.assertLess(metrics["test_steer_mae"], 0.12)
         self.assertLess(metrics["test_long_mae"], 0.15)
+        self.assertLess(metrics["test_vel_mae"], 0.12)
 
     def test_real_phyphox_clips_steering_and_brake_accuracy(self) -> None:
         tflite_path = MODELS_DIR / "motion_cnn_v2_quant.tflite"

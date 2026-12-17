@@ -12,7 +12,7 @@ class TestPhysicsSimulator(unittest.TestCase):
     def test_recording_shape_range_and_gravity_norm(self) -> None:
         sensor, targets, combos = generate_recording(seed=42, params=SimulatorParams(duration_s=60.0))
         self.assertEqual(sensor.shape, (6000, 6))
-        self.assertEqual(targets.shape, (6000, 2))
+        self.assertEqual(targets.shape, (6000, 3))
         self.assertEqual(combos.shape, (6000,))
         self.assertTrue(np.isfinite(sensor).all())
         self.assertTrue(np.isfinite(targets).all())

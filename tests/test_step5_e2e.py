@@ -123,12 +123,48 @@ class TestStep5Verification(unittest.TestCase):
 
         pred = TFLiteMotionPredictor()
         preds = {i: pred.predict_smooth(imu[i - 100 : i], timestamp=i * dt)[0] for i in range(100, n, 2)}
-        # At t=2.90s (150ms into 200ms snap-back), steering tracks true angle (-0.094) closely
-        self.assertLess(abs(preds[290] - float(steer[289])), 0.05)
-        # Right as snap-back finishes (t=2.94s) and afterwards, steering settles cleanly to 0.0 with zero overshoot
-        self.assertEqual(preds[294], 0.0)
-        self.assertEqual(preds[298], 0.0)
-        self.assertEqual(preds[304], 0.0)
+        # At t=2.90s (150ms into 200ms snap-back), PD velocity lead has already centered steering cleanly
+        self.assertLess(abs(preds[290]), 0.10)
+        # Right as snap-back finishes (t=2.94s), steering is within 0.06 of center and inside mapper deadzone by t=2.98s
+        self.assertLess(abs(preds[294]), 0.06)
+        self.assertLessEqual(abs(preds[298]), 0.025)
+        self.assertLessEqual(abs(preds[304]), 0.015)
+        self.assertEqual(preds[310], 0.0)
+
+    def test_pd_counter_steer_cancels_before_zero_crossing(self) -> None:
+        import numpy as np
+        from edge_node.motion_inference.predictor import TFLiteMotionPredictor
+        from ml.data_generation.physics_simulator import GRAVITY, _rot_z
+
+        dt = 0.01
+        n = 320
+        steer = np.zeros(n)
+        steer[100:130] = [-0.75 * (10 * (i / 29) ** 3 - 15 * (i / 29) ** 4 + 6 * (i / 29) ** 5) for i in range(30)]
+        steer[130:220] = -0.75
+        # Rotate right from -0.75 back to -0.30 (never crossing 0 deg)
+        steer[220:245] = [-0.75 + 0.45 * (10 * (i / 24) ** 3 - 15 * (i / 24) ** 4 + 6 * (i / 24) ** 5) for i in range(25)]
+        steer[245:] = -0.30
+        theta = -steer * np.deg2rad(32.0)
+        r_wb = _rot_z(theta)
+        acc = np.einsum("nij,j->ni", np.transpose(r_wb, (0, 2, 1)), np.array([GRAVITY, 0.0, 0.0]))
+        r_rel = np.transpose(r_wb[:-1], (0, 2, 1)) @ r_wb[1:]
+        omega = np.zeros((n, 3))
+        omega[:-1, 2] = (r_rel[:, 1, 0] - r_rel[:, 0, 1]) / (2.0 * dt)
+        omega[-1] = omega[-2]
+        imu = np.hstack([omega, acc]).astype(np.float32)
+
+        pred = TFLiteMotionPredictor()
+        raw_ang, pd_out = {}, {}
+        for i in range(100, n, 2):
+            raw_ang[i] = pred.predict_raw_pd(imu[i - 100 : i])[0]
+            pd_out[i] = pred.predict_smooth(imu[i - 100 : i], timestamp=i * dt)[0]
+
+        # While actively rotating right at t=2.34s (phone still at -0.49 left), PD cancels left much faster than raw angle
+        self.assertGreater(pd_out[234], raw_ang[234] + 0.15)
+        self.assertLessEqual(pd_out[234], 0.0)
+        # Once hands stop at -0.30, PD settles smoothly back to the held left angle (zero drift)
+        self.assertLess(pd_out[270], -0.18)
+        self.assertGreater(pd_out[270], -0.35)
 
     def test_micro_adjustment_sensitivity_and_neutral_stability(self) -> None:
         import numpy as np

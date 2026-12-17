@@ -21,9 +21,9 @@ def _benchmark_tflite(tflite_path: Path, x_test: np.ndarray, y_test: np.ndarray,
     interpreter.allocate_tensors()
     in_details = interpreter.get_input_details()[0]
     out_details = interpreter.get_output_details()[0]
+    n_out = int(y_test.shape[1])
 
-    # Accuracy on full test set
-    preds = np.empty((len(x_test), 2), dtype=np.float32)
+    preds = np.empty((len(x_test), n_out), dtype=np.float32)
     for i in range(len(x_test)):
         interpreter.set_tensor(in_details["index"], x_test[i : i + 1])
         interpreter.invoke()
@@ -32,10 +32,10 @@ def _benchmark_tflite(tflite_path: Path, x_test: np.ndarray, y_test: np.ndarray,
     err = preds - y_test
     steer_mae = float(np.mean(np.abs(err[:, 0])))
     long_mae = float(np.mean(np.abs(err[:, 1])))
+    vel_mae = float(np.mean(np.abs(err[:, 2]))) if n_out >= 3 else 0.0
 
-    # Single-window CPU latency benchmark
     sample = x_test[0:1]
-    for _ in range(20):  # warmup
+    for _ in range(20):
         interpreter.set_tensor(in_details["index"], sample)
         interpreter.invoke()
 
@@ -50,6 +50,7 @@ def _benchmark_tflite(tflite_path: Path, x_test: np.ndarray, y_test: np.ndarray,
         "size_kb": round(tflite_path.stat().st_size / 1024.0, 2),
         "steer_mae": round(steer_mae, 5),
         "long_mae": round(long_mae, 5),
+        "vel_mae": round(vel_mae, 5),
         "mean_latency_ms": round(float(np.mean(latencies_ms)), 4),
         "p95_latency_ms": round(float(np.percentile(latencies_ms, 95)), 4),
     }
@@ -64,7 +65,6 @@ def optimize_and_benchmark(
         x_test = data["X_test"].astype(np.float32)
         y_test = data["y_test"].astype(np.float32)
 
-    # 1. Keras baseline latency
     sample = x_test[0:1]
     for _ in range(10):
         _ = model(sample, training=False)
@@ -76,12 +76,10 @@ def optimize_and_benchmark(
     keras_preds = model.predict(x_test, batch_size=256, verbose=0)
     keras_err = keras_preds - y_test
 
-    # 2. TFLite Float32
     converter_f32 = tf.lite.TFLiteConverter.from_keras_model(model)
     tflite_f32_path = MODELS_DIR / "motion_cnn_v2_f32.tflite"
     tflite_f32_path.write_bytes(converter_f32.convert())
 
-    # 3. TFLite Dynamic-Range Quantized (Int8 weights)
     converter_q = tf.lite.TFLiteConverter.from_keras_model(model)
     converter_q.optimizations = [tf.lite.Optimize.DEFAULT]
     tflite_q_path = MODELS_DIR / "motion_cnn_v2_quant.tflite"
@@ -92,6 +90,7 @@ def optimize_and_benchmark(
             "size_kb": round(keras_path.stat().st_size / 1024.0, 2),
             "steer_mae": round(float(np.mean(np.abs(keras_err[:, 0]))), 5),
             "long_mae": round(float(np.mean(np.abs(keras_err[:, 1]))), 5),
+            "vel_mae": round(float(np.mean(np.abs(keras_err[:, 2]))), 5) if y_test.shape[1] >= 3 else 0.0,
             "mean_latency_ms": round(float(np.mean(keras_lat)), 4),
             "p95_latency_ms": round(float(np.percentile(keras_lat, 95)), 4),
         },

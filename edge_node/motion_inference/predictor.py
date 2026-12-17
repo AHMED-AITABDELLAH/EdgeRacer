@@ -1,4 +1,4 @@
-"""TFLite motion inference with One-Euro adaptive smoothing for steering-wheel feel."""
+"""TFLite motion inference with PD (angle + CNN velocity) & One-Euro smoothing."""
 
 from __future__ import annotations
 
@@ -78,7 +78,14 @@ def apply_deadzone(value: float, deadzone: float) -> float:
 
 
 class TFLiteMotionPredictor:
-    """Runs quantized TFLite inference on calibrated ``(100, 6)`` windows with One-Euro smoothing."""
+    """Runs quantized TFLite inference on calibrated ``(100, 6)`` windows with PD + One-Euro control.
+
+    Combines the CNN's predicted steering angle with its predicted steering angular velocity:
+    - Turning in: velocity lead gives instant lane-keeping response.
+    - Holding steady: velocity is zero, so steering equals true phone angle (zero drift).
+    - Counter-steering (rotating right while still tilted left): velocity immediately cancels
+      or counter-steers before the phone physically crosses 0 deg.
+    """
 
     def __init__(
         self,
@@ -86,11 +93,16 @@ class TFLiteMotionPredictor:
         norm_path: Path = DEFAULT_NORM_PATH,
         steer_deadzone: float = 0.04,
         long_deadzone: float = 0.12,
+        vel_deadzone: float = 0.05,
+        vel_lead_gain: float = 0.04,
+        vel_counter_gain: float = 0.28,
     ) -> None:
         self.interpreter = tf.lite.Interpreter(model_path=str(model_path))
         self.interpreter.allocate_tensors()
         self._in_idx = self.interpreter.get_input_details()[0]["index"]
-        self._out_idx = self.interpreter.get_output_details()[0]["index"]
+        out_details = self.interpreter.get_output_details()[0]
+        self._out_idx = out_details["index"]
+        self._out_dim = int(out_details["shape"][-1])
 
         with np.load(norm_path, allow_pickle=False) as data:
             self.mean = data["mean"].astype(np.float32)
@@ -101,11 +113,18 @@ class TFLiteMotionPredictor:
 
         self.steer_deadzone = steer_deadzone
         self.long_deadzone = long_deadzone
+        self.vel_deadzone = vel_deadzone
+        self.vel_lead_gain = vel_lead_gain
+        self.vel_counter_gain = vel_counter_gain
+
         self._steer_filter = OneEuroFilter(min_cutoff=2.2, beta=3.5, d_cutoff=3.0, return_boost=2.0)
         self._long_filter = OneEuroFilter(min_cutoff=2.0, beta=2.5, d_cutoff=3.0, return_boost=2.0)
+        self._vel_filter = OneEuroFilter(min_cutoff=2.5, beta=3.0, d_cutoff=3.0, return_boost=1.5)
         self.last_latency_ms: float = 0.0
+        self.last_velocity: float = 0.0
 
-    def predict_raw(self, calibrated_window: np.ndarray) -> tuple[float, float]:
+    def predict_raw_pd(self, calibrated_window: np.ndarray) -> tuple[float, float, float]:
+        """Return raw ``(steering_angle, longitudinal, steering_velocity)`` in ``[-1, 1]``."""
         arr = np.asarray(calibrated_window, dtype=np.float32)
         if arr.shape != (WINDOW_SAMPLES, 6):
             raise ValueError(f"Expected shape ({WINDOW_SAMPLES}, 6), got {arr.shape}")
@@ -118,13 +137,39 @@ class TFLiteMotionPredictor:
         self.interpreter.invoke()
         out = self.interpreter.get_tensor(self._out_idx)[0]
         self.last_latency_ms = (time.perf_counter() - t0) * 1000.0
-        return float(np.clip(out[0], -1.0, 1.0)), float(np.clip(out[1], -1.0, 1.0))
+
+        angle = float(np.clip(out[0], -1.0, 1.0))
+        longitudinal = float(np.clip(out[1], -1.0, 1.0))
+        velocity = float(np.clip(out[2], -1.0, 1.0)) if self._out_dim >= 3 else 0.0
+        return angle, longitudinal, velocity
+
+    def predict_raw(self, calibrated_window: np.ndarray) -> tuple[float, float]:
+        angle, longitudinal, _ = self.predict_raw_pd(calibrated_window)
+        return angle, longitudinal
 
     def predict_smooth(self, calibrated_window: np.ndarray, timestamp: float | None = None) -> tuple[float, float]:
-        raw_steer, raw_long = self.predict_raw(calibrated_window)
+        raw_angle, raw_long, raw_vel = self.predict_raw_pd(calibrated_window)
         now = time.monotonic() if timestamp is None else timestamp
-        smooth_steer = self._steer_filter.filter(raw_steer, now)
+
         smooth_long = self._long_filter.filter(raw_long, now)
+        smooth_vel = self._vel_filter.filter(raw_vel, now)
+        # Smooth C1 soft-deadzone on velocity (suppresses hand tremor without a hard kink)
+        vel_scale = min(1.0, abs(smooth_vel) / max(1e-4, self.vel_deadzone * 2.0))
+        vel_eff = smooth_vel * vel_scale
+        self.last_velocity = vel_eff
+
+        # Smooth PD steering: gentle lead on turn-in, smooth counter-steer cancellation when rotating back
+        if raw_angle * vel_eff < 0.0:
+            blend = min(1.0, abs(vel_eff) / 0.25)
+            gain = self.vel_lead_gain + (self.vel_counter_gain - self.vel_lead_gain) * blend
+            pd_raw = raw_angle + gain * vel_eff
+            # Prevent velocity lead from overshooting past 0 during a snap-back to straight
+            if pd_raw * raw_angle < 0.0:
+                pd_raw = 0.0
+        else:
+            pd_raw = float(np.clip(raw_angle + self.vel_lead_gain * vel_eff, -1.0, 1.0))
+        smooth_steer = self._steer_filter.filter(pd_raw, now)
+
         return (
             apply_deadzone(smooth_steer, self.steer_deadzone),
             apply_deadzone(smooth_long, self.long_deadzone),
@@ -133,3 +178,5 @@ class TFLiteMotionPredictor:
     def reset_filters(self) -> None:
         self._steer_filter.reset()
         self._long_filter.reset()
+        self._vel_filter.reset()
+        self.last_velocity = 0.0

@@ -195,7 +195,8 @@ def generate_recording(
     Returns:
         sensor_data: float32 array of shape ``(N, 6)`` ordered as
             ``(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z)``.
-        targets: float32 array of shape ``(N, 2)`` ordered as ``(steering, longitudinal)`` in ``[-1, 1]``.
+        targets: float32 array of shape ``(N, 3)`` ordered as
+            ``(steering_angle, longitudinal, steering_velocity)`` in ``[-1, 1]``.
         combos: object array of shape ``(N,)`` with combination names.
     """
     cfg = params or SimulatorParams()
@@ -279,7 +280,10 @@ def generate_recording(
     accel_noise = rng.normal(0.0, rng.uniform(0.05, 0.18), size=(n_samples, 3))
     accel = accel_gravity + accel_linear + accel_bias + accel_noise + tremor[:, None] * tremor_amp_acc
 
+    # Normalized steering angular velocity in [-1, 1] (3.0 target-units/s -> full scale)
+    steering_velocity = np.clip(np.gradient(steering, dt) / 3.0, -1.0, 1.0)
+
     sensor_data = np.hstack([gyro, accel]).astype(np.float32)
-    targets = np.column_stack([steering, longitudinal]).astype(np.float32)
+    targets = np.column_stack([steering, longitudinal, steering_velocity]).astype(np.float32)
     combos = combo_label(steering, longitudinal)
     return sensor_data, targets, combos

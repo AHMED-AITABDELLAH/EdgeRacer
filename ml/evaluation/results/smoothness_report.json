@@ -1,87 +1,87 @@
 {
   "synthetic_trajectory": {
-    "steer_mae_raw": 0.049,
-    "steer_mae_smooth": 0.0405,
-    "long_mae_smooth": 0.0422,
-    "steer_corr": 0.9978,
-    "sbend_corr": 0.9981,
-    "sbend_lag_ms": 0.0,
-    "neutral_std_raw": 0.00686,
+    "steer_mae_raw": 0.0461,
+    "steer_mae_smooth": 0.0453,
+    "long_mae_smooth": 0.0385,
+    "steer_corr": 0.9928,
+    "sbend_corr": 0.9897,
+    "sbend_lag_ms": -40.0,
+    "neutral_std_raw": 0.00509,
     "neutral_std_smooth": 0.0,
-    "diff_rms_raw": 0.02004,
-    "diff_rms_smooth": 0.01962,
-    "jerk_rms_raw": 0.01051,
-    "jerk_rms_smooth": 0.00535,
-    "jerk_reduction_pct": 49.1
+    "diff_rms_raw": 0.02063,
+    "diff_rms_smooth": 0.02081,
+    "jerk_rms_raw": 0.01224,
+    "jerk_rms_smooth": 0.00592,
+    "jerk_reduction_pct": 51.7
   },
   "pipeline_tick_latency_ms": {
-    "mean": 0.1588,
-    "p95": 0.1811,
-    "max": 0.3157
+    "mean": 0.1853,
+    "p95": 0.2655,
+    "max": 0.3997
   },
   "real_clips": {
     "left_pull": {
-      "end_steer_median": -0.7132,
-      "end_long_median": -0.8214,
+      "end_steer_median": -0.6941,
+      "end_long_median": -0.8101,
       "peak_long_max": 0.0,
-      "peak_long_min": -0.8247,
-      "steer_diff_rms": 0.00061
+      "peak_long_min": -0.811,
+      "steer_diff_rms": 0.00051
     },
     "left_push": {
-      "end_steer_median": -0.9425,
-      "end_long_median": -0.0567,
-      "peak_long_max": 0.4566,
-      "peak_long_min": -0.1162,
-      "steer_diff_rms": 0.00107
+      "end_steer_median": -0.9474,
+      "end_long_median": 0.0,
+      "peak_long_max": 0.4876,
+      "peak_long_min": 0.0,
+      "steer_diff_rms": 0.00082
     },
     "neutral": {
       "end_steer_median": 0.0,
       "end_long_median": 0.0,
-      "peak_long_max": 0.3616,
+      "peak_long_max": 0.367,
       "peak_long_min": 0.0,
       "steer_diff_rms": 0.0
     },
     "pull_hold": {
-      "end_steer_median": 0.0244,
-      "end_long_median": -0.9238,
-      "peak_long_max": -0.4473,
-      "peak_long_min": -0.9282,
-      "steer_diff_rms": 0.00115
+      "end_steer_median": 0.066,
+      "end_long_median": -0.9323,
+      "peak_long_max": -0.4408,
+      "peak_long_min": -0.937,
+      "steer_diff_rms": 0.00069
     },
     "push_hold": {
       "end_steer_median": 0.0,
-      "end_long_median": 0.2823,
-      "peak_long_max": 0.9961,
+      "end_long_median": 0.3494,
+      "peak_long_max": 0.9958,
       "peak_long_min": 0.0,
-      "steer_diff_rms": 0.00721
+      "steer_diff_rms": 0.01171
     },
     "right_pull": {
-      "end_steer_median": 0.9225,
-      "end_long_median": -0.7988,
-      "peak_long_max": -0.6965,
-      "peak_long_min": -0.8067,
-      "steer_diff_rms": 0.00018
+      "end_steer_median": 0.9194,
+      "end_long_median": -0.8205,
+      "peak_long_max": -0.6425,
+      "peak_long_min": -0.8264,
+      "steer_diff_rms": 0.00019
     },
     "right_push": {
-      "end_steer_median": 0.9595,
+      "end_steer_median": 0.9665,
       "end_long_median": 0.0,
-      "peak_long_max": 0.4847,
-      "peak_long_min": 0.0,
-      "steer_diff_rms": 0.00041
+      "peak_long_max": 0.4474,
+      "peak_long_min": -0.1815,
+      "steer_diff_rms": 0.00038
     },
     "steer_left_hold": {
-      "end_steer_median": -0.6227,
+      "end_steer_median": -0.5934,
       "end_long_median": 0.0,
-      "peak_long_max": 0.0862,
+      "peak_long_max": 0.0759,
       "peak_long_min": 0.0,
-      "steer_diff_rms": 0.00037
+      "steer_diff_rms": 0.00055
     },
     "steer_right_hold": {
-      "end_steer_median": 0.6826,
-      "end_long_median": -0.1203,
+      "end_steer_median": 0.7096,
+      "end_long_median": -0.0341,
       "peak_long_max": 0.0,
-      "peak_long_min": -0.1268,
-      "steer_diff_rms": 0.00052
+      "peak_long_min": -0.0549,
+      "steer_diff_rms": 0.00026
     }
   }
 }

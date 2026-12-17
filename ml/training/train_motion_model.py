@@ -1,4 +1,4 @@
-"""Train a compact, TFLite-friendly 1D CNN for smooth continuous steering & longitudinal control."""
+"""Train a compact, TFLite-friendly 1D CNN for PD steering (angle + velocity) & longitudinal control."""
 
 from __future__ import annotations
 
@@ -17,11 +17,11 @@ RESULTS_DIR = PROJECT_ROOT / "ml" / "evaluation" / "results"
 
 
 def build_motion_cnn(window_size: int = WINDOW_SAMPLES, n_channels: int = 6) -> tf.keras.Model:
-    """Compact temporal-order-preserving 1D CNN with two continuous tanh outputs.
+    """Compact temporal-order-preserving 1D CNN with three continuous tanh outputs.
 
-    Preserves temporal ordering via strided Conv1D layers (instead of GlobalAveragePooling1D)
-    so the network distinguishes recent gyro turn-in pulses from steady gravity holds.
-    Uses only standard Conv1D/BatchNorm/ReLU/Dense ops for clean TFLite quantization.
+    Outputs: ``[steering_angle, longitudinal, steering_velocity]`` in ``[-1, 1]``.
+    Preserves temporal ordering via strided Conv1D layers so the network captures
+    both steady gravity tilt (angle) and instantaneous wrist rotation (velocity).
     """
     inputs = tf.keras.Input(shape=(window_size, n_channels), name="imu_window")
 
@@ -44,7 +44,7 @@ def build_motion_cnn(window_size: int = WINDOW_SAMPLES, n_channels: int = 6) -> 
     x = tf.keras.layers.Flatten()(x)
     x = tf.keras.layers.Dropout(0.15)(x)
     x = tf.keras.layers.Dense(64, activation="relu")(x)
-    outputs = tf.keras.layers.Dense(2, activation="tanh", name="controls")(x)
+    outputs = tf.keras.layers.Dense(3, activation="tanh", name="controls")(x)
 
     return tf.keras.Model(inputs=inputs, outputs=outputs, name="edgeracer_motion_cnn_v2")
 
@@ -71,7 +71,7 @@ def train(
     model = build_motion_cnn(window_size=x_train.shape[1], n_channels=x_train.shape[2])
     model.compile(
         optimizer=tf.keras.optimizers.Adam(learning_rate=1e-3),
-        loss=tf.keras.losses.Huber(delta=0.15),
+        loss=tf.keras.losses.Huber(delta=0.12),
         metrics=[tf.keras.metrics.MeanAbsoluteError(name="mae")],
     )
 
@@ -112,7 +112,6 @@ def train(
         verbose=2,
     )
 
-    # Save normalization stats alongside the model
     np.savez(
         norm_path,
         mean=mean,
@@ -120,13 +119,14 @@ def train(
         channels=np.array(SENSOR_CHANNELS),
     )
 
-    # Evaluate on held-out test recordings
     preds = model.predict(x_test, batch_size=256, verbose=0)
     err = preds - y_test
     steer_mae = float(np.mean(np.abs(err[:, 0])))
     long_mae = float(np.mean(np.abs(err[:, 1])))
+    vel_mae = float(np.mean(np.abs(err[:, 2])))
     steer_rmse = float(np.sqrt(np.mean(err[:, 0] ** 2)))
     long_rmse = float(np.sqrt(np.mean(err[:, 1] ** 2)))
+    vel_rmse = float(np.sqrt(np.mean(err[:, 2] ** 2)))
 
     per_combo: dict[str, dict[str, float]] = {}
     for combo in sorted(set(combo_test.tolist())):
@@ -135,6 +135,7 @@ def train(
             "count": int(mask.sum()),
             "steer_mae": float(np.mean(np.abs(err[mask, 0]))),
             "long_mae": float(np.mean(np.abs(err[mask, 1]))),
+            "vel_mae": float(np.mean(np.abs(err[mask, 2]))),
         }
 
     metrics = {
@@ -142,20 +143,24 @@ def train(
         "epochs_ran": len(history.history["loss"]),
         "test_steer_mae": steer_mae,
         "test_long_mae": long_mae,
+        "test_vel_mae": vel_mae,
         "test_steer_rmse": steer_rmse,
         "test_long_rmse": long_rmse,
+        "test_vel_rmse": vel_rmse,
         "per_combination": per_combo,
     }
     (RESULTS_DIR / "training_metrics.json").write_text(json.dumps(metrics, indent=2), encoding="utf-8")
     print(
-        f"Test MAE -> steering: {steer_mae:.4f}, longitudinal: {long_mae:.4f} | "
-        f"RMSE -> steering: {steer_rmse:.4f}, longitudinal: {long_rmse:.4f}"
+        f"Test MAE -> steering: {steer_mae:.4f}, longitudinal: {long_mae:.4f}, velocity: {vel_mae:.4f} | "
+        f"RMSE -> steering: {steer_rmse:.4f}, longitudinal: {long_rmse:.4f}, velocity: {vel_rmse:.4f}"
     )
     return {
         "test_steer_mae": steer_mae,
         "test_long_mae": long_mae,
+        "test_vel_mae": vel_mae,
         "test_steer_rmse": steer_rmse,
         "test_long_rmse": long_rmse,
+        "test_vel_rmse": vel_rmse,
     }
 
 
