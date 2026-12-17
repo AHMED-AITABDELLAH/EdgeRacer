@@ -81,12 +81,13 @@ def bridge_mqtt_to_edge(config: SensorClientConfig) -> int:
 
     def on_connect(client: mqtt.Client, _userdata: object, _flags: object, reason_code: object, _props: object) -> None:
         if getattr(reason_code, "value", reason_code) != 0:
-            print(f"MQTT connection failed: {reason_code}")
+            print(f"MQTT connection failed: {reason_code}", flush=True)
             return
         client.subscribe(config.mqtt_topic)
         print(
             f"Bridging MQTT {config.mqtt_host}:{config.mqtt_port} ({config.mqtt_topic}) "
-            f"-> UDP {config.edge_host}:{config.edge_port}"
+            f"-> UDP {config.edge_host}:{config.edge_port}",
+            flush=True,
         )
 
     def on_message(_client: mqtt.Client, _userdata: object, message: mqtt.MQTTMessage) -> None:

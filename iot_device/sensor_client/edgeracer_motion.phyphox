@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <phyphox version="1.14">
     <title>EdgeRacer Motion Recording</title>
     <category>Simple custom experiments</category>
@@ -78,9 +78,8 @@
     </export>
 
     <network>
-        <!-- Update the address if the laptop's Wi-Fi IPv4 address changes. -->
-        <connection id="edgeracer-motion" service="mqtt/json" address="192.168.1.5:1883"
-                    sendTopic="edgeracer/motion/raw" interval="0.05" persistence="true">
+        
+        <connection id="edgeracer-motion" service="mqtt/json" address="192.168.1.10:1883" sendTopic="edgeracer/motion/raw" interval="0.05" persistence="true">
             <send id="accT" keep="false">acc_time</send>
             <send id="accX" keep="false">accX</send>
             <send id="accY" keep="false">accY</send>

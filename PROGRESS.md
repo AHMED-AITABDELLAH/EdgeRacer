@@ -92,6 +92,12 @@
   - *Issue 1 (64-bit Windows `GetProcessMemoryInfo` returning 0.0 MB):* `ctypes.windll.kernel32.GetCurrentProcess()` defaulted to `c_int` return type without explicit `HANDLE` `restype`/`argtypes`. **Fix:** Configured explicit `HANDLE` `restype` and `argtypes` on `K32GetProcessMemoryInfo` -> verified accurate RSS memory reporting (`> 0 MB`).
   - *Issue 2 (LAN IP Drift):* `phyphox_setup` detected the laptop's current LAN IP is `192.168.1.10` while `edgeracer_motion.phyphox` still pointed to `192.168.1.5:1883` (run `python -m iot_device.sensor_client.phyphox_setup --update` before live phone streaming).
 - **Verification:** `python -m unittest discover -s tests -v` — **27/27 tests passed**.
+- **Live Phone Test (Option B — ~3 min phyphox session):**
+  - **Packets:** `4,359` UDP motion batches received from live phone (`192.168.1.4` -> Mosquitto `192.168.1.10:1883` -> `iot_device` -> `edge_node`), **`0` dropped/rejected**.
+  - **Control Range Observed:** `steering` in `[-0.992, +0.812]`, `longitudinal` in `[-1.000, +0.976]`.
+  - **Simultaneous Controls Verified (`destination --dry-run`):** `['A']`, `['D']`, `['W']`, `['S']`, `['A', 'S']`, `['D', 'S']`, `['A', 'W']`, `['D', 'W']`, plus clean `emergency_neutral` (`[]`) when phyphox stopped.
+  - **Edge Performance:** Mean TFLite inference **`0.095 ms`** (max `0.969 ms`), mean CPU **`5.0%`**, steady RAM **`353.3 MB`**.
+  - **Note Discovered:** Windows had a background Mosquitto service bound to `127.0.0.1:1883`, so `iot_device.sensor_client.sender` should use `--mqtt-host <LAN_IP>` (or stop the Windows service) when running the local `mosquitto.conf` broker.
 
 ### Step 7 — Camera Modality & Asphalt Legends Live Integration
 - **Status:** Deferred (ready whenever you want to test live phone streaming on the dashboard, add Smartphone 2 camera gestures, or bind Asphalt Legends)
