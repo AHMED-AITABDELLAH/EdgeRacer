@@ -77,16 +77,20 @@ class TestEdgeAndDestination(unittest.TestCase):
         held2 = mapper.apply(state, is_stale=False, now=0.02)
         self.assertEqual(held2, {"A", "S"})
 
-        # Sigma-Delta proportional steering: at -0.4 steering, A is pulsed proportionally (not 0% or 100%)
-        mid_state = ControlStateMessage(2, 1.1, True, steering=-0.4, longitudinal=0.8)
+        # Return to neutral first, then verify instant-start variable press duration at -0.4 steering
+        mapper.apply(ControlStateMessage(2, 0.5, True, steering=0.0, longitudinal=0.8), is_stale=False, now=0.5)
+        mid_state = ControlStateMessage(3, 1.1, True, steering=-0.4, longitudinal=0.8)
         a_ticks = 0
         for k in range(20):
             held_k = mapper.apply(mid_state, is_stale=False, now=1.0 + k * 0.01)
+            if k == 0:
+                # Instant start: first tick from neutral presses A immediately
+                self.assertIn("A", held_k)
             self.assertIn("W", held_k)
             self.assertNotIn("D", held_k)
             if "A" in held_k:
                 a_ticks += 1
-        self.assertGreater(a_ticks, 2)
+        self.assertGreater(a_ticks, 4)
         self.assertLess(a_ticks, 16)
 
         # Instant counter-steer reversal: flipping to +0.95 immediately holds D with zero A lag
@@ -94,23 +98,19 @@ class TestEdgeAndDestination(unittest.TestCase):
         held_rev = mapper.apply(rev_state, is_stale=False, now=1.25)
         self.assertEqual(held_rev, {"D", "W"})
 
-        # Micro-adjustment pulse width: small steering (-0.10) emits >= 2-tick (20 ms) pulses
-        micro_mapper = GameControlMapper(MockKeyBackend())
-        micro_state = ControlStateMessage(4, 1.4, True, steering=-0.10, longitudinal=0.0)
-        seq = ["A" in micro_mapper.apply(micro_state, is_stale=False, now=2.0 + k * 0.01) for k in range(40)]
-        self.assertTrue(any(seq))
-        # Every ON run must be at least 2 consecutive ticks (20 ms)
-        runs = []
-        cur = 0
-        for on in seq:
-            if on:
-                cur += 1
-            elif cur:
-                runs.append(cur)
-                cur = 0
-        if cur:
-            runs.append(cur)
-        self.assertTrue(all(r >= 2 for r in runs), f"Expected >=2-tick pulses, got {runs}")
+        # Variable press duration: larger angle produces longer continuous press than small angle
+        small_mapper = GameControlMapper(MockKeyBackend())
+        large_mapper = GameControlMapper(MockKeyBackend())
+        small_state = ControlStateMessage(4, 1.4, True, steering=-0.10, longitudinal=0.0)
+        large_state = ControlStateMessage(5, 1.4, True, steering=-0.60, longitudinal=0.0)
+        small_seq = ["A" in small_mapper.apply(small_state, is_stale=False, now=2.0 + k * 0.01) for k in range(10)]
+        large_seq = ["A" in large_mapper.apply(large_state, is_stale=False, now=2.0 + k * 0.01) for k in range(10)]
+        self.assertTrue(small_seq[0])  # instant start
+        self.assertGreaterEqual(sum(small_seq), 2)  # >= 20 ms pulse
+        self.assertGreater(sum(large_seq), sum(small_seq))  # longer press for larger angle
+
+        # Instant cancel on return to neutral mid-press
+        self.assertEqual(large_mapper.apply(ControlStateMessage(6, 1.5, True, steering=0.0, longitudinal=0.0), is_stale=False, now=2.11), set())
 
         # Stale state releases all keys immediately
         held_stale = mapper.apply(mid_state, is_stale=True, now=1.30)

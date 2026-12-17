@@ -149,5 +149,13 @@
   - Counter-steer probe (`-0.75 -> -0.30` without crossing `0°`): cancels left steering `> 0.15` ahead of raw angle while rotating right, then settles cleanly back to `-0.25` when held still.
   - Full test suite: `python -m unittest discover -s tests -v` — **32/32 tests passed**.
 
+### Step 6f — Instant-Start, Instant-Cancel Variable Press Duration Mapper
+- **Status:** Completed & Tested
+- **Goal:** Replace rapid fixed `20 ms` micro-taps with smooth variable press durations per `100 ms` cycle so games with steering ramp-up glide smoothly at small/medium angles and hold solidly at full lock.
+- **What was changed:**
+  - **`destination/game_controller/mapper.py`:** Implemented instant-start (0 ms wait when leaving neutral), instant-cancel (immediate release on neutral or direction reversal), and linear variable press duration (`20 ms` at `±0.05` -> `60 ms` at `±0.40` -> `90 ms` at `±0.80` -> `100 ms` solid hold at `±0.90+`).
+  - **`tests/test_edge_and_destination.py`:** Added assertions for instant start, variable press duration scaling, and mid-press neutral cancellation.
+- **Verification:** `python -m unittest discover -s tests -v` — **32/32 tests passed**.
+
 ### Step 7 — Camera Modality & Asphalt Legends Live Integration
 - **Status:** Deferred (ready whenever you want to test live phone streaming on the dashboard, add Smartphone 2 camera gestures, or bind Asphalt Legends)

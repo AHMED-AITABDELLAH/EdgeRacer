@@ -15,9 +15,9 @@
     "jerk_reduction_pct": 51.7
   },
   "pipeline_tick_latency_ms": {
-    "mean": 0.1853,
-    "p95": 0.2655,
-    "max": 0.3997
+    "mean": 0.4093,
+    "p95": 0.791,
+    "max": 4.0622
   },
   "real_clips": {
     "left_pull": {
