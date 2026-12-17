@@ -1,4 +1,4 @@
-"""Map continuous ControlStateMessage values to proportional/discrete game keys."""
+"""Map continuous ControlStateMessage values to high-frequency Sigma-Delta / discrete game keys."""
 
 from __future__ import annotations
 
@@ -11,16 +11,22 @@ from shared.messages import ControlStateMessage
 
 @dataclass(frozen=True)
 class MapperConfig:
-    steer_deadzone: float = 0.10
+    steer_deadzone: float = 0.02
     long_deadzone: float = 0.18
-    steer_cycle_s: float = 0.12
-    steer_min_duty: float = 0.25
+    steer_gamma: float = 1.25
+    steer_full_lock: float = 0.92
+    steer_min_duty: float = 0.08
     steer_max_duty: float = 1.00
     proportional_steering: bool = True
 
 
 class GameControlMapper:
-    """Translates ControlStateMessage into simultaneous key-down/key-up states."""
+    """Translates ControlStateMessage into simultaneous key-down/key-up states.
+
+    Uses a 100 Hz Sigma-Delta accumulator for proportional steering so gentle turns
+    feel smooth and precise instead of pulsing slowly, and resets immediately on
+    zero-crossing or direction reversal for instant counter-steering.
+    """
 
     def __init__(
         self,
@@ -32,23 +38,45 @@ class GameControlMapper:
         self.bindings = dict(bindings or DEFAULT_KEY_BINDINGS)
         self.config = config or MapperConfig()
         self._prev_nitro = False
+        self._steer_acc = 0.0
+        self._prev_steer_sign = 0
 
-    def _steering_key(self, steering: float, now: float) -> str | None:
+    def _steering_duty(self, steering: float) -> float:
         if abs(steering) <= self.config.steer_deadzone:
+            return 0.0
+        span = max(1e-4, self.config.steer_full_lock - self.config.steer_deadzone)
+        norm = min(1.0, (abs(steering) - self.config.steer_deadzone) / span)
+        curved = norm ** self.config.steer_gamma
+        duty = self.config.steer_min_duty + (self.config.steer_max_duty - self.config.steer_min_duty) * curved
+        return duty if steering > 0.0 else -duty
+
+    def _steering_key(self, steering: float, _now: float) -> str | None:
+        signed_duty = self._steering_duty(steering)
+        if signed_duty == 0.0:
+            self._steer_acc = 0.0
+            self._prev_steer_sign = 0
             return None
-        key = self.bindings["steer_left"] if steering < 0.0 else self.bindings["steer_right"]
-        if not self.config.proportional_steering:
+
+        sign = 1 if signed_duty > 0.0 else -1
+        key = self.bindings["steer_right"] if sign > 0 else self.bindings["steer_left"]
+        if not self.config.proportional_steering or abs(signed_duty) >= 0.98:
+            self._steer_acc = 0.0
+            self._prev_steer_sign = sign
             return key
 
-        strength = min(
-            1.0,
-            (abs(steering) - self.config.steer_deadzone) / (1.0 - self.config.steer_deadzone),
-        )
-        duty = self.config.steer_min_duty + (self.config.steer_max_duty - self.config.steer_min_duty) * strength
-        if duty >= 0.98:
-            return key
-        phase = (now % self.config.steer_cycle_s) / self.config.steer_cycle_s
-        return key if phase < duty else None
+        # Reset accumulator immediately on direction reversal so counter-steering has zero lag
+        if sign != self._prev_steer_sign:
+            self._steer_acc = 0.0
+            self._prev_steer_sign = sign
+
+        self._steer_acc += signed_duty
+        if self._steer_acc >= 0.5:
+            self._steer_acc -= 1.0
+            return self.bindings["steer_right"]
+        if self._steer_acc <= -0.5:
+            self._steer_acc += 1.0
+            return self.bindings["steer_left"]
+        return None
 
     def _longitudinal_key(self, longitudinal: float) -> str | None:
         if abs(longitudinal) <= self.config.long_deadzone:
@@ -60,6 +88,8 @@ class GameControlMapper:
         if is_stale or state is None or not state.controller_active:
             self.backend.release_all()
             self._prev_nitro = False
+            self._steer_acc = 0.0
+            self._prev_steer_sign = 0
             return set()
 
         desired: set[str] = set()
@@ -85,3 +115,5 @@ class GameControlMapper:
     def release_all(self) -> None:
         self.backend.release_all()
         self._prev_nitro = False
+        self._steer_acc = 0.0
+        self._prev_steer_sign = 0

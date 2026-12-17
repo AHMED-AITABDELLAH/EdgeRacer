@@ -23,4 +23,4 @@ class SensorClientConfig:
     edge_host: str = DEFAULT_EDGE_HOST
     edge_port: int = DEFAULT_EDGE_MOTION_PORT
     sample_rate_hz: int = SAMPLE_RATE_HZ
-    batch_samples: int = 5  # 50 ms at 100 Hz
+    batch_samples: int = 2  # 20 ms at 100 Hz

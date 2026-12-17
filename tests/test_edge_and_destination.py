@@ -77,17 +77,25 @@ class TestEdgeAndDestination(unittest.TestCase):
         held2 = mapper.apply(state, is_stale=False, now=0.02)
         self.assertEqual(held2, {"A", "S"})
 
-        # Proportional steering: at 50% steering, duty < 1.0 so late in cycle A releases
+        # Sigma-Delta proportional steering: at -0.4 steering, A is pulsed proportionally (not 0% or 100%)
         mid_state = ControlStateMessage(2, 1.1, True, steering=-0.4, longitudinal=0.8)
-        held_on = mapper.apply(mid_state, is_stale=False, now=0.005)
-        self.assertIn("A", held_on)
-        self.assertIn("W", held_on)
-        held_off = mapper.apply(mid_state, is_stale=False, now=0.115)
-        self.assertNotIn("A", held_off)
-        self.assertIn("W", held_off)
+        a_ticks = 0
+        for k in range(20):
+            held_k = mapper.apply(mid_state, is_stale=False, now=1.0 + k * 0.01)
+            self.assertIn("W", held_k)
+            self.assertNotIn("D", held_k)
+            if "A" in held_k:
+                a_ticks += 1
+        self.assertGreater(a_ticks, 2)
+        self.assertLess(a_ticks, 16)
+
+        # Instant counter-steer reversal: flipping to +0.95 immediately holds D with zero A lag
+        rev_state = ControlStateMessage(3, 1.3, True, steering=0.95, longitudinal=0.8)
+        held_rev = mapper.apply(rev_state, is_stale=False, now=1.25)
+        self.assertEqual(held_rev, {"D", "W"})
 
         # Stale state releases all keys immediately
-        held_stale = mapper.apply(mid_state, is_stale=True, now=0.12)
+        held_stale = mapper.apply(mid_state, is_stale=True, now=1.30)
         self.assertEqual(held_stale, set())
         self.assertEqual(backend.held, set())
 

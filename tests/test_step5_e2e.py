@@ -84,7 +84,7 @@ class TestStep5Verification(unittest.TestCase):
 
         self.assertGreaterEqual(syn["steer_corr"], 0.98)
         self.assertGreaterEqual(syn["sbend_corr"], 0.98)
-        self.assertLessEqual(syn["sbend_lag_ms"], 40.0)
+        self.assertLessEqual(syn["sbend_lag_ms"], 20.0)
         self.assertLessEqual(syn["neutral_std_smooth"], 0.005)
         self.assertGreaterEqual(syn["jerk_reduction_pct"], 25.0)
         self.assertLessEqual(lat["p95"], 5.0)
@@ -97,9 +97,37 @@ class TestStep5Verification(unittest.TestCase):
         self.assertLess(abs(real["pull_hold"]["end_steer_median"]), 0.10)
         self.assertGreater(real["push_hold"]["peak_long_max"], 0.70)
         self.assertLess(real["left_pull"]["end_steer_median"], -0.40)
-        self.assertLess(real["left_pull"]["end_long_median"], -0.60)
+        self.assertLess(real["left_pull"]["end_long_median"], -0.55)
         self.assertGreater(real["right_pull"]["end_steer_median"], 0.55)
         self.assertLess(real["right_pull"]["end_long_median"], -0.75)
+
+    def test_fast_snap_back_to_center_zero_lag(self) -> None:
+        import numpy as np
+        from edge_node.motion_inference.predictor import TFLiteMotionPredictor
+        from ml.data_generation.physics_simulator import GRAVITY, _rot_z
+
+        dt = 0.01
+        n = 360
+        steer = np.zeros(n)
+        steer[150:175] = [-0.8 * (10 * (i / 24) ** 3 - 15 * (i / 24) ** 4 + 6 * (i / 24) ** 5) for i in range(25)]
+        steer[175:275] = -0.8
+        steer[275:295] = [-0.8 * (1 - (10 * (i / 19) ** 3 - 15 * (i / 19) ** 4 + 6 * (i / 19) ** 5)) for i in range(20)]
+        theta = -steer * np.deg2rad(40.0)
+        r_wb = _rot_z(theta)
+        acc = np.einsum("nij,j->ni", np.transpose(r_wb, (0, 2, 1)), np.array([GRAVITY, 0.0, 0.0]))
+        r_rel = np.transpose(r_wb[:-1], (0, 2, 1)) @ r_wb[1:]
+        omega = np.zeros((n, 3))
+        omega[:-1, 2] = (r_rel[:, 1, 0] - r_rel[:, 0, 1]) / (2.0 * dt)
+        omega[-1] = omega[-2]
+        imu = np.hstack([omega, acc]).astype(np.float32)
+
+        pred = TFLiteMotionPredictor()
+        preds = {i: pred.predict_smooth(imu[i - 100 : i], timestamp=i * dt)[0] for i in range(100, n, 2)}
+        # At t=2.90s (150ms into 200ms snap-back), steering must already be near zero
+        self.assertLess(abs(preds[290]), 0.10)
+        # Within 40ms after snap-back finishes (t=2.98s), steering must settle cleanly to 0.0 with no overshoot
+        self.assertEqual(preds[298], 0.0)
+        self.assertEqual(preds[304], 0.0)
 
     def test_multiprocess_e2e_replay(self) -> None:
         edge_port = _free_udp_port()

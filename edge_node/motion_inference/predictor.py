@@ -16,12 +16,19 @@ DEFAULT_NORM_PATH = PROJECT_ROOT / "ml" / "models" / "motion_normalization_v2.np
 
 
 class OneEuroFilter:
-    """Adaptive low-pass filter: smooth at rest, responsive during fast turns."""
+    """Adaptive low-pass filter: smooth at rest, instant on fast turns and snap-backs."""
 
-    def __init__(self, min_cutoff: float = 1.8, beta: float = 2.5, d_cutoff: float = 1.0) -> None:
+    def __init__(
+        self,
+        min_cutoff: float = 2.6,
+        beta: float = 4.5,
+        d_cutoff: float = 4.0,
+        return_boost: float = 2.5,
+    ) -> None:
         self.min_cutoff = min_cutoff
         self.beta = beta
         self.d_cutoff = d_cutoff
+        self.return_boost = return_boost
         self._x_prev: float | None = None
         self._dx_prev: float = 0.0
         self._t_prev: float | None = None
@@ -43,7 +50,10 @@ class OneEuroFilter:
         a_d = self._alpha(self.d_cutoff, dt)
         dx_hat = a_d * dx + (1.0 - a_d) * self._dx_prev
 
-        cutoff = self.min_cutoff + self.beta * abs(dx_hat)
+        # Boost responsiveness when returning toward center or counter-steering across zero
+        returning = (x * self._x_prev < 0.0) or (abs(x) < abs(self._x_prev) - 0.01)
+        base_cutoff = self.min_cutoff * (self.return_boost if returning else 1.0)
+        cutoff = base_cutoff + self.beta * abs(dx_hat)
         a = self._alpha(cutoff, dt)
         x_hat = a * x + (1.0 - a) * self._x_prev
 
@@ -91,8 +101,8 @@ class TFLiteMotionPredictor:
 
         self.steer_deadzone = steer_deadzone
         self.long_deadzone = long_deadzone
-        self._steer_filter = OneEuroFilter(min_cutoff=2.0, beta=3.0)
-        self._long_filter = OneEuroFilter(min_cutoff=1.8, beta=2.0)
+        self._steer_filter = OneEuroFilter(min_cutoff=2.2, beta=3.5, d_cutoff=3.0, return_boost=2.0)
+        self._long_filter = OneEuroFilter(min_cutoff=2.0, beta=2.5, d_cutoff=3.0, return_boost=2.0)
         self.last_latency_ms: float = 0.0
 
     def predict_raw(self, calibrated_window: np.ndarray) -> tuple[float, float]:

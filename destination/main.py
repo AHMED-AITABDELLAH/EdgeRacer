@@ -17,10 +17,22 @@ def main() -> int:
     parser.add_argument("--listen-port", type=int, default=DEFAULT_DEST_PORT)
     parser.add_argument("--rate-hz", type=float, default=100.0)
     parser.add_argument("--dry-run", action="store_true", help="Use MockKeyBackend instead of OS SendInput")
+    parser.add_argument("--arrows", action="store_true", help="Use Arrow keys instead of WASD")
     args = parser.parse_args()
 
+    bindings = None
+    if args.arrows:
+        bindings = {
+            "steer_left": "LEFT",
+            "steer_right": "RIGHT",
+            "accelerate": "UP",
+            "brake": "DOWN",
+            "nitro": "SPACE",
+            "drift": "DOWN",
+        }
+
     backend = MockKeyBackend() if args.dry_run else WindowsSendInputBackend()
-    mapper = GameControlMapper(backend)
+    mapper = GameControlMapper(backend, bindings=bindings)
     receiver = ControlUdpReceiver(args.listen_host, args.listen_port)
     receiver.start()
     print(f"Destination listening on {args.listen_host}:{receiver.bound_port} (dry_run={args.dry_run})", flush=True)

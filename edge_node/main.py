@@ -33,7 +33,7 @@ def main() -> int:
     parser.add_argument("--monitor-host", default=DEFAULT_EDGE_HOST)
     parser.add_argument("--monitor-port", type=int, default=DEFAULT_MONITOR_PORT)
     parser.add_argument("--calibration-samples", type=int, default=150, help="Neutral samples for startup calibration")
-    parser.add_argument("--rate-hz", type=float, default=50.0, help="Control loop rate in Hz")
+    parser.add_argument("--rate-hz", type=float, default=100.0, help="Control loop rate in Hz")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args()
 

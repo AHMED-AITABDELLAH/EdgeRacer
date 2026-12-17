@@ -77,11 +77,14 @@ def _generate_smooth_axis_trajectory(
     idx = min(init_hold, n_samples)
 
     while idx < n_samples:
-        mode = rng.choice(["step_hold", "sweep", "neutral"], p=[0.55, 0.25 if include_sweeps else 0.0, 0.20 if include_sweeps else 0.45])
+        mode = rng.choice(
+            ["step_hold", "sweep", "snap_counter", "neutral"],
+            p=[0.40, 0.25 if include_sweeps else 0.0, 0.20 if include_sweeps else 0.10, 0.15 if include_sweeps else 0.50],
+        )
         if mode == "neutral":
             next_val = 0.0
-            trans_s = rng.uniform(0.25, 0.65)
-            hold_s = rng.uniform(1.2, 3.0)
+            trans_s = rng.uniform(0.15, 0.55)
+            hold_s = rng.uniform(1.0, 2.8)
             trans_n = max(5, int(trans_s * sample_rate_hz))
             hold_n = max(10, int(hold_s * sample_rate_hz))
             end_trans = min(idx + trans_n, n_samples)
@@ -92,12 +95,27 @@ def _generate_smooth_axis_trajectory(
             target[idx:end_hold] = next_val
             idx = end_hold
             current_val = next_val
+        elif mode == "snap_counter":
+            # Fast turn-in or snap-back / counter-steer (0.10s - 0.25s) so the CNN tracks rapid corrections
+            next_val = 0.0 if abs(current_val) > 0.25 and rng.random() < 0.55 else float(rng.choice([-1.0, 1.0]) * rng.uniform(0.30, 1.0))
+            trans_s = rng.uniform(0.10, 0.25)
+            hold_s = rng.uniform(0.5, 1.8)
+            trans_n = max(4, int(trans_s * sample_rate_hz))
+            hold_n = max(8, int(hold_s * sample_rate_hz))
+            end_trans = min(idx + trans_n, n_samples)
+            u = np.linspace(0.0, 1.0, end_trans - idx, endpoint=True)
+            target[idx:end_trans] = current_val + (next_val - current_val) * _minimum_jerk_blend(u)
+            idx = end_trans
+            end_hold = min(idx + hold_n, n_samples)
+            target[idx:end_hold] = next_val
+            idx = end_hold
+            current_val = next_val
         elif mode == "step_hold":
             sign = rng.choice([-1.0, 1.0])
-            mag = rng.uniform(0.20, 1.0)
+            mag = rng.uniform(0.15, 1.0)
             next_val = float(sign * mag)
-            trans_s = rng.uniform(0.20, 0.70)
-            hold_s = rng.uniform(1.2, 3.5)
+            trans_s = rng.uniform(0.18, 0.65)
+            hold_s = rng.uniform(1.0, 3.2)
             trans_n = max(5, int(trans_s * sample_rate_hz))
             hold_n = max(10, int(hold_s * sample_rate_hz))
             end_trans = min(idx + trans_n, n_samples)
@@ -166,7 +184,7 @@ def generate_recording(
     longitudinal = _generate_smooth_axis_trajectory(n_samples, cfg.sample_rate_hz, rng, include_sweeps=False)
 
     # Per-session user ergonomics & sensitivity variation (calibrated from real clips)
-    max_steer_rad = np.deg2rad(rng.uniform(28.0, 52.0))
+    max_steer_rad = np.deg2rad(rng.uniform(26.0, 48.0))
     max_pull_rad = np.deg2rad(rng.uniform(35.0, 68.0))
     max_push_rad = np.deg2rad(rng.uniform(8.0, 32.0))
 
@@ -181,7 +199,7 @@ def generate_recording(
         base_yaw = np.deg2rad(rng.uniform(-8.0, 8.0))
 
     # Natural accidental cross-axis wrist tilt (e.g. slight roll when pulling, slight pitch when steering)
-    accidental_roll = np.deg2rad(rng.uniform(-8.5, 8.5)) * np.abs(longitudinal)
+    accidental_roll = np.deg2rad(rng.uniform(-11.5, 11.5)) * np.abs(longitudinal)
     accidental_pitch = np.deg2rad(rng.uniform(-9.0, 9.0)) * np.abs(steering)
 
     # Steering angle: negative steering (left) -> positive Z rotation (+theta)

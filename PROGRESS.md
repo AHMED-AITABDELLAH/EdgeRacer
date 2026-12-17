@@ -99,5 +99,18 @@
   - **Edge Performance:** Mean TFLite inference **`0.095 ms`** (max `0.969 ms`), mean CPU **`5.0%`**, steady RAM **`353.3 MB`**.
   - **Note Discovered:** Windows had a background Mosquitto service bound to `127.0.0.1:1883`, so `iot_device.sensor_client.sender` should use `--mqtt-host <LAN_IP>` (or stop the Windows service) when running the local `mosquitto.conf` broker.
 
+### Step 6b — Live Game-Test Steering Precision & Snap-Back Upgrade
+- **Status:** Completed & Tested
+- **User Feedback Addressed:** First live browser racing game test felt smooth overall, but small turns felt slow/stepped vs. sudden hard turns, and snapping back quickly from a turn lagged.
+- **What was changed:**
+  - **100 Hz Sigma-Delta Keyboard Steering (`destination/game_controller/mapper.py`, `destination/main.py`):** Replaced the slow 120 ms (`8.3 Hz`) PWM clock with a 100 Hz Sigma-Delta accumulator + precision curve (`|s|^1.25`), removed the double deadzone (`0.02` in mapper), added instant accumulator reset on zero-crossing/direction reversal, and added `--arrows` CLI preset.
+  - **Zero-Lag Snap-Back AI & Filter (`ml/data_generation/physics_simulator.py`, `ml/preprocessing/dataset_builder.py`, `edge_node/motion_inference/predictor.py`):** Added fast `0.10–0.25s` `snap_counter` transitions and `±11.5°` accidental-roll tolerance, switched window target to instantaneous `target_tail_samples=1`, retrained & re-quantized `motion_cnn_v2_quant.tflite` (`53.4 KB`, `0.0105 ms` latency), and added `return_boost=2.0` (`d_cutoff=3.0`) to `OneEuroFilter`.
+  - **Lower Transport & Loop Latency (`iot_device/sensor_client/edgeracer_motion.phyphox`, `sensor_config.py`, `edge_node/main.py`):** Reduced phyphox batch interval from `0.05s` -> `0.02s` (`batch_samples=2`) and raised `edge_node` default loop rate from `50 Hz` -> `100 Hz`.
+- **Measured Improvements:**
+  - S-bend phase lag dropped from `20.0 ms` -> **`0.0 ms`** (`steer_corr = 0.9954`, `sbend_corr = 0.9947`, jerk reduction **`46.9%`**).
+  - Full pipeline tick latency: **`0.166 ms` mean**, **`0.209 ms` p95**.
+  - Fast `0.20s` snap-back (`-0.8 -> 0.0`) reaches `0.000` right at completion and settles cleanly with zero overshoot.
+- **Verification:** `python -m unittest discover -s tests -v` — **28/28 tests passed**.
+
 ### Step 7 — Camera Modality & Asphalt Legends Live Integration
 - **Status:** Deferred (ready whenever you want to test live phone streaming on the dashboard, add Smartphone 2 camera gestures, or bind Asphalt Legends)

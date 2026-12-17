@@ -19,12 +19,12 @@ def extract_windows(
     targets: np.ndarray,
     window_size: int = WINDOW_SAMPLES,
     stride: int = 10,
-    target_tail_samples: int = 5,
+    target_tail_samples: int = 1,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Slice a recording into overlapping ``(window_size, 6)`` windows.
 
-    The target is the mean over the final ``target_tail_samples`` (50 ms at 100 Hz)
-    so the model predicts the current instantaneous control intent with minimal lag.
+    The target is the mean over the final ``target_tail_samples`` (10 ms at 100 Hz)
+    so the model predicts the instantaneous control intent with zero averaging lag.
     """
     n = len(sensor_data)
     if n < window_size:

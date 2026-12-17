@@ -1,56 +1,56 @@
 {
   "left_pull": {
-    "steer_hold": -0.588,
-    "long_hold": -0.8033,
-    "steer_jitter": 0.0012,
-    "long_jitter": 0.0008
+    "steer_hold": -0.7174,
+    "long_hold": -0.656,
+    "steer_jitter": 0.0011,
+    "long_jitter": 0.0011
   },
   "left_push": {
-    "steer_hold": -0.8887,
-    "long_hold": 0.0123,
-    "steer_jitter": 0.0018,
-    "long_jitter": 0.0045
+    "steer_hold": -0.9066,
+    "long_hold": -0.1367,
+    "steer_jitter": 0.0017,
+    "long_jitter": 0.0061
   },
   "neutral": {
-    "steer_hold": -0.0073,
-    "long_hold": 0.0038,
-    "steer_jitter": 0.0014,
-    "long_jitter": 0.0014
+    "steer_hold": -0.0087,
+    "long_hold": -0.0007,
+    "steer_jitter": 0.0023,
+    "long_jitter": 0.0016
   },
   "pull_hold": {
-    "steer_hold": 0.0611,
-    "long_hold": -0.9648,
-    "steer_jitter": 0.0018,
+    "steer_hold": 0.2006,
+    "long_hold": -0.9664,
+    "steer_jitter": 0.0016,
     "long_jitter": 0.0002
   },
   "push_hold": {
-    "steer_hold": -0.0213,
-    "long_hold": 0.2836,
-    "steer_jitter": 0.0047,
-    "long_jitter": 0.0166
+    "steer_hold": -0.0147,
+    "long_hold": 0.4791,
+    "steer_jitter": 0.0052,
+    "long_jitter": 0.0155
   },
   "right_pull": {
-    "steer_hold": 0.7597,
-    "long_hold": -0.9576,
-    "steer_jitter": 0.0006,
-    "long_jitter": 0.0002
+    "steer_hold": 0.7504,
+    "long_hold": -0.86,
+    "steer_jitter": 0.0005,
+    "long_jitter": 0.0005
   },
   "right_push": {
-    "steer_hold": 0.8858,
-    "long_hold": -0.0352,
-    "steer_jitter": 0.0016,
-    "long_jitter": 0.0035
+    "steer_hold": 0.8946,
+    "long_hold": -0.3248,
+    "steer_jitter": 0.0018,
+    "long_jitter": 0.0052
   },
   "steer_left_hold": {
-    "steer_hold": -0.4913,
-    "long_hold": 0.0172,
-    "steer_jitter": 0.0008,
-    "long_jitter": 0.0004
+    "steer_hold": -0.591,
+    "long_hold": -0.0066,
+    "steer_jitter": 0.0022,
+    "long_jitter": 0.0011
   },
   "steer_right_hold": {
-    "steer_hold": 0.6315,
-    "long_hold": -0.3097,
-    "steer_jitter": 0.0016,
-    "long_jitter": 0.0011
+    "steer_hold": 0.6918,
+    "long_hold": -0.2345,
+    "steer_jitter": 0.002,
+    "long_jitter": 0.0024
   }
 }

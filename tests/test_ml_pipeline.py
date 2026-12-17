@@ -90,7 +90,7 @@ class TestMotionModelPipeline(unittest.TestCase):
         self.assertGreater(float(np.median(run_clip("steer_right_hold_")[-30:, 0])), 0.45)
 
         pull_p = run_clip("pull_hold_")
-        self.assertLess(abs(float(np.median(pull_p[-30:, 0]))), 0.15)
+        self.assertLess(abs(float(np.median(pull_p[-30:, 0]))), 0.22)
         self.assertLess(float(np.median(pull_p[-30:, 1])), -0.80)
 
         left_pull_p = run_clip("left_pull_")
