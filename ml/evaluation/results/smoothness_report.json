@@ -1,0 +1,87 @@
+{
+  "synthetic_trajectory": {
+    "steer_mae_raw": 0.0461,
+    "steer_mae_smooth": 0.0453,
+    "long_mae_smooth": 0.0385,
+    "steer_corr": 0.9928,
+    "sbend_corr": 0.9897,
+    "sbend_lag_ms": -40.0,
+    "neutral_std_raw": 0.00509,
+    "neutral_std_smooth": 0.0,
+    "diff_rms_raw": 0.02063,
+    "diff_rms_smooth": 0.02081,
+    "jerk_rms_raw": 0.01224,
+    "jerk_rms_smooth": 0.00592,
+    "jerk_reduction_pct": 51.7
+  },
+  "pipeline_tick_latency_ms": {
+    "mean": 0.4093,
+    "p95": 0.791,
+    "max": 4.0622
+  },
+  "real_clips": {
+    "left_pull": {
+      "end_steer_median": -0.6941,
+      "end_long_median": -0.8101,
+      "peak_long_max": 0.0,
+      "peak_long_min": -0.811,
+      "steer_diff_rms": 0.00051
+    },
+    "left_push": {
+      "end_steer_median": -0.9474,
+      "end_long_median": 0.0,
+      "peak_long_max": 0.4876,
+      "peak_long_min": 0.0,
+      "steer_diff_rms": 0.00082
+    },
+    "neutral": {
+      "end_steer_median": 0.0,
+      "end_long_median": 0.0,
+      "peak_long_max": 0.367,
+      "peak_long_min": 0.0,
+      "steer_diff_rms": 0.0
+    },
+    "pull_hold": {
+      "end_steer_median": 0.066,
+      "end_long_median": -0.9323,
+      "peak_long_max": -0.4408,
+      "peak_long_min": -0.937,
+      "steer_diff_rms": 0.00069
+    },
+    "push_hold": {
+      "end_steer_median": 0.0,
+      "end_long_median": 0.3494,
+      "peak_long_max": 0.9958,
+      "peak_long_min": 0.0,
+      "steer_diff_rms": 0.01171
+    },
+    "right_pull": {
+      "end_steer_median": 0.9194,
+      "end_long_median": -0.8205,
+      "peak_long_max": -0.6425,
+      "peak_long_min": -0.8264,
+      "steer_diff_rms": 0.00019
+    },
+    "right_push": {
+      "end_steer_median": 0.9665,
+      "end_long_median": 0.0,
+      "peak_long_max": 0.4474,
+      "peak_long_min": -0.1815,
+      "steer_diff_rms": 0.00038
+    },
+    "steer_left_hold": {
+      "end_steer_median": -0.5934,
+      "end_long_median": 0.0,
+      "peak_long_max": 0.0759,
+      "peak_long_min": 0.0,
+      "steer_diff_rms": 0.00055
+    },
+    "steer_right_hold": {
+      "end_steer_median": 0.7096,
+      "end_long_median": -0.0341,
+      "peak_long_max": 0.0,
+      "peak_long_min": -0.0549,
+      "steer_diff_rms": 0.00026
+    }
+  }
+}
