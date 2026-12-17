@@ -53,10 +53,17 @@
 - **Verification:** `tests/test_ml_simulator.py` (2/2) + `tests/test_calibration.py` (2/2) + `tests/test_ml_pipeline.py` (3/3) — all passed.
 
 ### Step 4 — Edge Node & Destination Controller (`edge_node/`, `destination/`)
-- **Status:** In Progress
+- **Status:** Completed & Tested
+- **What was done:**
+  - Built `edge_node/`: `receiver/udp_receiver.py`, `motion_inference/predictor.py` (quantized TFLite + One-Euro adaptive filter + smooth deadzone), `control_state/state_manager.py` (`CALIBRATING`/`INACTIVE`/`ACTIVE`/`EMERGENCY_NEUTRAL`), `fusion/fuser.py`, `vision_inference/stub.py`, `monitoring/metrics.py`, and `main.py`.
+  - Built `destination/`: `receiver/control_receiver.py` (sequence + stale-timeout watchdog), `game_controller/keyboard_backend.py` (`MockKeyBackend` + `WindowsSendInputBackend`), `game_controller/mapper.py` (simultaneous keys, proportional steering PWM, edge-triggered Nitro, guaranteed key release), and `main.py`.
+- **Issues Found & Fixed During Testing:**
+  - *Issue 1:* `destination/main.py` had `time.sleep(elapsed - 0.0)` instead of `time.sleep(period - elapsed)`. **Fix:** Corrected sleep calculation.
+  - *Issue 2:* End-to-end UDP loopback test initially dropped/reordered packets when blasting 40 batches in <1 ms without pacing, causing `neutral_` to evaluate an early non-settled window (`'W'`). **Fix:** Added 2 ms batch pacing in the test replay loop -> all 5 real-clip end-to-end assertions (`neutral`, `steer_left_hold`, `steer_right_hold`, `left_pull`, `right_pull`) + stale key-release passed.
+- **Verification:** `python -m unittest discover -s tests -v` — **19/19 tests passed**.
 
 ### Step 5 — End-to-End Replay & Smoothness Verification
-- **Status:** Pending
+- **Status:** Next (waiting for user confirmation to continue)
 
 ### Step 6 — Camera Modality & Asphalt Legends Live Integration
 - **Status:** Deferred (per user request: after steering AI is perfected and game is installed)
