@@ -80,5 +80,18 @@
   - Multi-process E2E replay of real `neutral` + `left_pull` clips calibrated cleanly and produced `held=['A', 'S']`.
 - **Verification:** `python -m unittest discover -s tests -v` — **22/22 tests passed**.
 
-### Step 6 — Camera Modality & Asphalt Legends Live Integration
-- **Status:** Next / Deferred (ready whenever you want to test live phone streaming, add Smartphone 2 camera gestures, or bind Asphalt Legends)
+### Step 6 — Real-Time Steering Wheel Dashboard & Live Phone Readiness
+- **Status:** Completed & Tested
+- **What was done:**
+  - Extended `edge_node/monitoring/metrics.py` with `EdgeTelemetry` JSON serialization and `ResourceMonitor` (OS-native CPU % and RSS RAM MB without external dependencies).
+  - Updated `edge_node/main.py` and `shared/config.py` to stream live telemetry snapshots at ~30 Hz to `--monitor-port` (`5558`).
+  - Built `edge_node/monitoring/dashboard.py` — a lightweight Tkinter live steering-wheel visualizer (`-135°` to `+135°` smooth wheel rotation, throttle/brake bars, mode badge, inference latency, CPU/RAM, and IMU readout) with stale-stream fallback.
+  - Built `iot_device/sensor_client/phyphox_setup.py` to auto-detect the laptop's LAN IPv4 address and update/validate `edgeracer_motion.phyphox`.
+  - Updated `iot_device/README.md` with live dashboard and IP-update commands.
+- **Issues Found & Fixed During Testing:**
+  - *Issue 1 (64-bit Windows `GetProcessMemoryInfo` returning 0.0 MB):* `ctypes.windll.kernel32.GetCurrentProcess()` defaulted to `c_int` return type without explicit `HANDLE` `restype`/`argtypes`. **Fix:** Configured explicit `HANDLE` `restype` and `argtypes` on `K32GetProcessMemoryInfo` -> verified accurate RSS memory reporting (`> 0 MB`).
+  - *Issue 2 (LAN IP Drift):* `phyphox_setup` detected the laptop's current LAN IP is `192.168.1.10` while `edgeracer_motion.phyphox` still pointed to `192.168.1.5:1883` (run `python -m iot_device.sensor_client.phyphox_setup --update` before live phone streaming).
+- **Verification:** `python -m unittest discover -s tests -v` — **27/27 tests passed**.
+
+### Step 7 — Camera Modality & Asphalt Legends Live Integration
+- **Status:** Deferred (ready whenever you want to test live phone streaming on the dashboard, add Smartphone 2 camera gestures, or bind Asphalt Legends)
