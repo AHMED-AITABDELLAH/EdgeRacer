@@ -26,13 +26,34 @@
 - **Verification:** `tests/test_shared.py` — 4/4 tests passed.
 
 ### Step 2 — Motion Device & Calibration (`iot_device/`)
-- **Status:** In Progress
+- **Status:** Completed & Tested
+- **What was done:**
+  - Built `iot_device/sensor_client/sensor_config.py`, `acquisition.py`, `sender.py`, `recorder.py`, and `iot_device/README.md`.
+  - Implemented strict phyphox JSON parsing, asynchronous dual-stream 100 Hz alignment (`StreamAligner`), CSV replay (`replay_csv`), and UDP `MotionBatchMessage` streaming.
+  - Inspected all 9 real phyphox clips: confirmed 3D rigid-body gravity rotation (`||accel|| ≈ 9.81 m/s²`) + angular velocity (`gyro`) coupling.
+- **Verification:** `tests/test_iot_device.py` — 4/4 tests passed (including loading & aligning all 9 real phyphox clips and UDP loopback replay).
 
 ### Step 3 — Smart Physics-Grounded Steering & Longitudinal AI (`ml/`)
-- **Status:** Pending
+- **Status:** Completed & Tested
+- **What was done:**
+  - Built `edge_node/preprocessing/calibration.py` (`NeutralCalibrator` using Rodrigues 3D gravity alignment to canonical `[1, 0, 0]` + gyro bias removal).
+  - Built `ml/data_generation/physics_simulator.py` using true 3D `SO(3)` rigid-body rotation matrices, minimum-jerk smooth steering curves, S-bends, translational push/pull acceleration, hand tremor, and cross-axis wrist coupling.
+  - Built `ml/preprocessing/dataset_builder.py` (40 recordings, strict recording-level split 28/6/6, left-right mirror augmentation on train only, train-only normalization).
+  - Built `ml/training/train_motion_model.py` (compact temporal-order-preserving 1D CNN, Huber loss, EarlyStopping, ReduceLROnPlateau).
+  - Built `ml/evaluation/evaluate_motion.py` and `ml/optimization/quantize_and_benchmark.py` (TFLite Float32 & Dynamic-Range Quantized).
+- **Issues Found & Fixed During Testing:**
+  - *Issue 1:* Initial `pull_hold` real clip predicted `steer=+0.520` due to slight positive steering bias in deep-pull training recordings. **Fix:** Added exact physical left-right mirror augmentation on the training split and increased accidental cross-axis roll tolerance -> `pull_hold` steering dropped to `+0.061` (`long=-0.965`).
+  - *Issue 2:* Initial canonical frame `[9.41, 0.91, -2.21]` baked in a `+5.3°` roll offset. **Fix:** Aligned `NeutralCalibrator` to symmetric `[1, 0, 0]` -> `neutral` clip now predicts `(-0.007, +0.004)`.
+  - *Observation:* In `left_push`/`right_push` real clips, the user's wrist relaxed back toward neutral pitch at the end of the 10s hold (`long ≈ 0`), while predicting `+0.57..+0.61` during the active push phase.
+- **Metrics & Benchmark:**
+  - Held-out test MAE: `steering = 0.0815`, `longitudinal = 0.1099` (RMSE `0.1041` / `0.1598`).
+  - `keras_fp32`: `525.27 KB`, `22.94 ms` CPU latency.
+  - `tflite_fp32`: `159.02 KB`, `0.0229 ms` CPU latency.
+  - `tflite_quant`: **`53.40 KB`**, **`0.0180 ms`** CPU latency, `steering MAE = 0.0819`.
+- **Verification:** `tests/test_ml_simulator.py` (2/2) + `tests/test_calibration.py` (2/2) + `tests/test_ml_pipeline.py` (3/3) — all passed.
 
 ### Step 4 — Edge Node & Destination Controller (`edge_node/`, `destination/`)
-- **Status:** Pending
+- **Status:** In Progress
 
 ### Step 5 — End-to-End Replay & Smoothness Verification
 - **Status:** Pending

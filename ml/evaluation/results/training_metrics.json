@@ -1,0 +1,55 @@
+{
+  "params": 38386,
+  "epochs_ran": 29,
+  "test_steer_mae": 0.08154341578483582,
+  "test_long_mae": 0.10987165570259094,
+  "test_steer_rmse": 0.10410542786121368,
+  "test_long_rmse": 0.15975160896778107,
+  "per_combination": {
+    "LEFT+ACCEL": {
+      "count": 333,
+      "steer_mae": 0.06839485466480255,
+      "long_mae": 0.17672276496887207
+    },
+    "LEFT+BRAKE": {
+      "count": 471,
+      "steer_mae": 0.08901900053024292,
+      "long_mae": 0.18125851452350616
+    },
+    "LEFT+NONE": {
+      "count": 617,
+      "steer_mae": 0.05119068920612335,
+      "long_mae": 0.03611815348267555
+    },
+    "NONE+ACCEL": {
+      "count": 250,
+      "steer_mae": 0.09052582085132599,
+      "long_mae": 0.1949838548898697
+    },
+    "NONE+BRAKE": {
+      "count": 247,
+      "steer_mae": 0.1038888618350029,
+      "long_mae": 0.1430334597826004
+    },
+    "NONE+NONE": {
+      "count": 434,
+      "steer_mae": 0.028560098260641098,
+      "long_mae": 0.023201167583465576
+    },
+    "RIGHT+ACCEL": {
+      "count": 301,
+      "steer_mae": 0.12295865267515182,
+      "long_mae": 0.19613617658615112
+    },
+    "RIGHT+BRAKE": {
+      "count": 380,
+      "steer_mae": 0.11252935230731964,
+      "long_mae": 0.11828509718179703
+    },
+    "RIGHT+NONE": {
+      "count": 513,
+      "steer_mae": 0.10215609520673752,
+      "long_mae": 0.04867184907197952
+    }
+  }
+}
