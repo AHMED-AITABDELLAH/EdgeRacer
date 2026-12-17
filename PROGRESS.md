@@ -127,5 +127,13 @@
   - `steer_corr = 0.9978`, `sbend_corr = 0.9981`, `sbend_lag_ms = 0.0 ms`, `jerk_reduction_pct = 49.1%`, `pull_hold` steering leakage dropped `0.173 -> 0.024`.
 - **Verification:** `python -m unittest discover -s tests -v` — **29/29 tests passed** (including new `test_micro_adjustment_sensitivity_and_neutral_stability` and `>= 20 ms` pulse-width test).
 
+### Step 6d — One-Command Stack Launcher (`run_edgeracer.py`)
+- **Status:** Completed & Tested
+- **What was done:**
+  - Created `run_edgeracer.py` to auto-detect the laptop LAN IP, start Mosquitto if not already listening, launch `destination.main`, `edge_node.main`, `edge_node.monitoring.dashboard`, and `iot_device.sensor_client.sender` in order, wait for `edge_node` TensorFlow cold-start readiness before streaming, and cleanly terminate all processes on `Ctrl+C` or dashboard close.
+  - Added `tests/test_launcher.py` (caught and fixed a cold-start race where `--replay` finished before `edge_node` finished loading TensorFlow).
+  - Updated `README.md` with one-command quick-start examples.
+- **Verification:** `python -m unittest discover -s tests -v` — **31/31 tests passed**.
+
 ### Step 7 — Camera Modality & Asphalt Legends Live Integration
 - **Status:** Deferred (ready whenever you want to test live phone streaming on the dashboard, add Smartphone 2 camera gestures, or bind Asphalt Legends)
