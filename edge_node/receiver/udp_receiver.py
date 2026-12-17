@@ -24,6 +24,7 @@ class MotionUdpReceiver:
         self._lock = threading.Lock()
         self._samples: deque[MotionSample] = deque(maxlen=max_samples)
         self._last_sequence: int = -1
+        self._last_device_id: str | None = None
         self._last_received_monotonic: float = 0.0
         self._packets_received: int = 0
         self._packets_rejected: int = 0
@@ -63,12 +64,23 @@ class MotionUdpReceiver:
                 self._packets_rejected += 1
             return False
 
+        now = time.monotonic()
         with self._lock:
-            if msg.sequence <= self._last_sequence:
+            gap_s = (now - self._last_received_monotonic) if self._last_received_monotonic > 0.0 else float("inf")
+            is_session_restart = (
+                msg.sequence <= self._last_sequence
+                and msg.sequence <= 5
+                and (gap_s > 0.5 or msg.device_id != self._last_device_id)
+            )
+            if is_session_restart:
+                self._samples.clear()
+                self._last_sequence = -1
+            elif msg.sequence <= self._last_sequence:
                 self._packets_rejected += 1
                 return False
             self._last_sequence = msg.sequence
-            self._last_received_monotonic = time.monotonic()
+            self._last_device_id = msg.device_id
+            self._last_received_monotonic = now
             self._packets_received += 1
             self._samples.extend(msg.samples)
         return True

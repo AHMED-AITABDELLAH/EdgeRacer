@@ -44,7 +44,8 @@ def main() -> int:
     receiver.start()
     print(
         f"EdgeNode listening on {args.listen_host}:{receiver.bound_port} "
-        f"-> destination {args.dest_host}:{args.dest_port}"
+        f"-> destination {args.dest_host}:{args.dest_port}",
+        flush=True,
     )
 
     period = 1.0 / args.rate_hz
@@ -59,7 +60,7 @@ def main() -> int:
                 cal_arr = np.asarray([s.as_vector() for s in samples[-args.calibration_samples :]], dtype=np.float32)
                 calibrator.fit(cal_arr)
                 state_manager.on_calibration_complete()
-                print("Startup neutral calibration complete.")
+                print("Startup neutral calibration complete.", flush=True)
 
             steering, longitudinal = 0.0, 0.0
             if calibrator.is_calibrated and has_window and age <= state_manager.stale_timeout_s:
@@ -91,7 +92,7 @@ def main() -> int:
                     packets_received=stats["packets_received"],
                     packets_rejected=stats["packets_rejected"],
                 )
-                print(tel.format_line())
+                print(tel.format_line(), flush=True)
                 last_print = t_loop
 
             elapsed = time.monotonic() - t_loop

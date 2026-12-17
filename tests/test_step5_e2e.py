@@ -1,0 +1,176 @@
+"""Step 5 tests: session restart recovery, smoothness metrics, and multi-process E2E replay."""
+
+from __future__ import annotations
+
+import socket
+import subprocess
+import sys
+import time
+import unittest
+
+from destination.receiver.control_receiver import ControlUdpReceiver
+from edge_node.receiver.udp_receiver import MotionUdpReceiver
+from iot_device.sensor_client.sender import replay_csv
+from iot_device.sensor_client.sensor_config import SensorClientConfig
+from ml.evaluation.verify_smoothness import run_verification
+from shared.config import PROJECT_ROOT
+from shared.messages import ControlStateMessage, MotionBatchMessage, MotionSample
+
+REAL_DIR = PROJECT_ROOT / "ml" / "datasets" / "raw" / "real"
+
+
+def _free_udp_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def _wait_for_line(proc: subprocess.Popen[str], needle: str, timeout_s: float = 20.0) -> list[str]:
+    """Read stdout lines until ``needle`` appears or timeout expires."""
+    lines: list[str] = []
+    deadline = time.monotonic() + timeout_s
+    assert proc.stdout is not None
+    while time.monotonic() < deadline:
+        line = proc.stdout.readline()
+        if not line:
+            if proc.poll() is not None:
+                break
+            time.sleep(0.05)
+            continue
+        lines.append(line)
+        if needle in line:
+            return lines
+    raise AssertionError(f"Timed out waiting for {needle!r}; captured:\n{''.join(lines)}")
+
+
+class TestStep5Verification(unittest.TestCase):
+    def test_motion_and_control_receivers_recover_on_sender_restart(self) -> None:
+        edge_rx = MotionUdpReceiver("127.0.0.1", 0)
+        dest_rx = ControlUdpReceiver("127.0.0.1", 0)
+        try:
+            sample = MotionSample(0.0, 0.0, 0.0, 0.0, 9.81, 0.0, 0.0)
+            # Session 1 reaches sequence 50
+            b50 = MotionBatchMessage("motion-phone", 50, 1.0, (sample,)).to_json().encode("utf-8")
+            self.assertTrue(edge_rx.ingest_bytes(b50))
+            # Out-of-order packet immediately after is rejected
+            b10 = MotionBatchMessage("motion-phone", 10, 1.1, (sample,)).to_json().encode("utf-8")
+            self.assertFalse(edge_rx.ingest_bytes(b10))
+
+            # Simulate sender restart after >0.5s gap with sequence=1
+            edge_rx._last_received_monotonic -= 1.0
+            b1 = MotionBatchMessage("motion-phone", 1, 2.0, (sample,)).to_json().encode("utf-8")
+            self.assertTrue(edge_rx.ingest_bytes(b1))
+
+            # Same for ControlUdpReceiver
+            c50 = ControlStateMessage(50, 1.0, True, steering=0.5, longitudinal=0.0).to_json().encode("utf-8")
+            self.assertTrue(dest_rx.ingest_bytes(c50))
+            c10 = ControlStateMessage(10, 1.1, True, steering=0.5, longitudinal=0.0).to_json().encode("utf-8")
+            self.assertFalse(dest_rx.ingest_bytes(c10))
+            dest_rx._last_received_monotonic -= 1.0
+            c1 = ControlStateMessage(1, 2.0, True, steering=-0.4, longitudinal=0.0).to_json().encode("utf-8")
+            self.assertTrue(dest_rx.ingest_bytes(c1))
+            latest, _ = dest_rx.current_state()
+            self.assertIsNotNone(latest)
+            self.assertAlmostEqual(latest.steering, -0.4)
+        finally:
+            edge_rx.stop()
+            dest_rx.stop()
+
+    def test_smoothness_and_latency_benchmarks(self) -> None:
+        report = run_verification()
+        syn = report["synthetic_trajectory"]
+        lat = report["pipeline_tick_latency_ms"]
+        real = report["real_clips"]
+
+        self.assertGreaterEqual(syn["steer_corr"], 0.98)
+        self.assertGreaterEqual(syn["sbend_corr"], 0.98)
+        self.assertLessEqual(syn["sbend_lag_ms"], 40.0)
+        self.assertLessEqual(syn["neutral_std_smooth"], 0.005)
+        self.assertGreaterEqual(syn["jerk_reduction_pct"], 25.0)
+        self.assertLessEqual(lat["p95"], 5.0)
+
+        self.assertAlmostEqual(real["neutral"]["end_steer_median"], 0.0, places=2)
+        self.assertAlmostEqual(real["neutral"]["end_long_median"], 0.0, places=2)
+        self.assertLess(real["steer_left_hold"]["end_steer_median"], -0.35)
+        self.assertGreater(real["steer_right_hold"]["end_steer_median"], 0.45)
+        self.assertLess(real["pull_hold"]["end_long_median"], -0.80)
+        self.assertLess(abs(real["pull_hold"]["end_steer_median"]), 0.10)
+        self.assertGreater(real["push_hold"]["peak_long_max"], 0.70)
+        self.assertLess(real["left_pull"]["end_steer_median"], -0.40)
+        self.assertLess(real["left_pull"]["end_long_median"], -0.60)
+        self.assertGreater(real["right_pull"]["end_steer_median"], 0.55)
+        self.assertLess(real["right_pull"]["end_long_median"], -0.75)
+
+    def test_multiprocess_e2e_replay(self) -> None:
+        edge_port = _free_udp_port()
+        dest_port = _free_udp_port()
+
+        dest_proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "destination.main",
+                "--listen-port",
+                str(dest_port),
+                "--dry-run",
+                "--rate-hz",
+                "50",
+            ],
+            cwd=str(PROJECT_ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+        edge_proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "edge_node.main",
+                "--listen-port",
+                str(edge_port),
+                "--dest-port",
+                str(dest_port),
+                "--rate-hz",
+                "50",
+            ],
+            cwd=str(PROJECT_ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+
+        edge_lines: list[str] = []
+        dest_lines: list[str] = []
+        try:
+            dest_lines.extend(_wait_for_line(dest_proc, "Destination listening on", timeout_s=15.0))
+            edge_lines.extend(_wait_for_line(edge_proc, "EdgeNode listening on", timeout_s=25.0))
+
+            cfg = SensorClientConfig(edge_host="127.0.0.1", edge_port=edge_port)
+            csv_files = sorted(REAL_DIR.glob("*.csv"))
+            neu_csv = next(f for f in csv_files if f.name.startswith("neutral_"))
+            left_pull_csv = next(f for f in csv_files if f.name.startswith("left_pull_"))
+
+            # 1. Replay neutral clip at 4x speed to calibrate edge_node
+            replay_csv(neu_csv, cfg, realtime=True, speed=4.0)
+            time.sleep(0.7)  # >0.5s gap triggers clean session restart on next clip
+
+            # 2. Replay left_pull clip at 4x speed -> should trigger ['A', 'S']
+            replay_csv(left_pull_csv, cfg, realtime=True, speed=4.0)
+            time.sleep(0.4)
+        finally:
+            edge_proc.terminate()
+            dest_proc.terminate()
+            edge_rest, _ = edge_proc.communicate(timeout=5)
+            dest_rest, _ = dest_proc.communicate(timeout=5)
+            edge_lines.append(edge_rest)
+            dest_lines.append(dest_rest)
+
+        edge_out = "".join(edge_lines)
+        dest_out = "".join(dest_lines)
+        self.assertIn("Startup neutral calibration complete.", edge_out)
+        self.assertIn("[active", edge_out)
+        self.assertIn("held=['A', 'S']", dest_out)
+
+
+if __name__ == "__main__":
+    unittest.main()

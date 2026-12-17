@@ -23,7 +23,7 @@ def main() -> int:
     mapper = GameControlMapper(backend)
     receiver = ControlUdpReceiver(args.listen_host, args.listen_port)
     receiver.start()
-    print(f"Destination listening on {args.listen_host}:{receiver.bound_port} (dry_run={args.dry_run})")
+    print(f"Destination listening on {args.listen_host}:{receiver.bound_port} (dry_run={args.dry_run})", flush=True)
 
     period = 1.0 / args.rate_hz
     last_print = 0.0
@@ -34,7 +34,7 @@ def main() -> int:
             held = mapper.apply(state, is_stale=is_stale, now=now)
             if (now - last_print) >= 0.25:
                 reason = "stale" if is_stale else (state.reason if state else "none")
-                print(f"held={sorted(held)} reason={reason}")
+                print(f"held={sorted(held)} reason={reason}", flush=True)
                 last_print = now
             elapsed = time.monotonic() - now
             if elapsed < period:

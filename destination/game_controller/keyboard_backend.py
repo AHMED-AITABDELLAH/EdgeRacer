@@ -87,9 +87,11 @@ class _INPUT(ctypes.Structure):
 class WindowsSendInputBackend(KeyBackend):
     """Windows user32 SendInput backend with scan codes and guaranteed key release."""
 
+    KEYEVENTF_EXTENDEDKEY = 0x0001
     KEYEVENTF_KEYUP = 0x0002
     KEYEVENTF_SCANCODE = 0x0008
     INPUT_KEYBOARD = 1
+    EXTENDED_KEYS = {"LEFT", "UP", "RIGHT", "DOWN"}
 
     def __init__(self) -> None:
         if sys.platform != "win32":
@@ -104,9 +106,12 @@ class WindowsSendInputBackend(KeyBackend):
         self.held: set[str] = set()
 
     def _send_key(self, key: str, key_up: bool) -> None:
-        vk = VK_CODES[key.upper()]
+        upper = key.upper()
+        vk = VK_CODES[upper]
         scan = self._user32.MapVirtualKeyW(vk, 0)
         flags = self.KEYEVENTF_SCANCODE | (self.KEYEVENTF_KEYUP if key_up else 0)
+        if upper in self.EXTENDED_KEYS:
+            flags |= self.KEYEVENTF_EXTENDEDKEY
         event = _INPUT(type=self.INPUT_KEYBOARD, ki=_KEYBDINPUT(vk, scan, flags, 0, 0))
         sent = self._user32.SendInput(1, ctypes.pointer(event), ctypes.sizeof(_INPUT))
         if sent != 1:

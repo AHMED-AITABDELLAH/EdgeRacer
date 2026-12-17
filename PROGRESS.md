@@ -63,7 +63,22 @@
 - **Verification:** `python -m unittest discover -s tests -v` — **19/19 tests passed**.
 
 ### Step 5 — End-to-End Replay & Smoothness Verification
-- **Status:** Next (waiting for user confirmation to continue)
+- **Status:** Completed & Tested
+- **What was done:**
+  - Built `ml/evaluation/verify_smoothness.py` to benchmark steering-wheel smoothness, S-bend phase lag, neutral jitter, full-tick pipeline latency, and all 9 real phyphox clips (`ml/evaluation/results/smoothness_report.json` + `smoothness_verification.png`).
+  - Built `tests/test_step5_e2e.py` covering session-restart recovery, smoothness/latency regression assertions, and a real 3-process UDP end-to-end replay (`iot_device` -> `edge_node` -> `destination --dry-run`).
+  - Added `flush=True` to `edge_node/main.py` and `destination/main.py` telemetry prints for real-time log streaming.
+- **Issues Found & Fixed During Testing:**
+  - *Issue 1 (Sender Restart Lock-out):* `MotionUdpReceiver` and `ControlUdpReceiver` rejected all packets if a sender restarted and reset `sequence` back to `1`. **Fix:** Added session-restart detection (`sequence <= 5` after `>0.5s` gap or `device_id` change) that resets sequence tracking and clears stale buffered samples.
+  - *Issue 2 (Extended Arrow Keys):* `WindowsSendInputBackend` omitted `KEYEVENTF_EXTENDEDKEY` for `LEFT`/`UP`/`RIGHT`/`DOWN`. **Fix:** Added `KEYEVENTF_EXTENDEDKEY` for arrow keys.
+  - *Issue 3 (Cold-Start Subprocess Timing):* TensorFlow import in `edge_node` takes ~5s on cold start, causing blind `sleep(2.5)` in E2E tests to miss early packets. **Fix:** Synchronized test startup on `"EdgeNode listening on"` and `"Destination listening on"` stdout readiness lines.
+- **Smoothness & Latency Results:**
+  - Steering correlation: **`0.9935`** overall, **`0.9920`** on fast S-bend chicane.
+  - S-bend phase lag: **`20.0 ms`** (1 control tick at 50 Hz).
+  - Neutral hold jitter: **`0.00000`**; second-derivative jerk reduced by **`40.9%`**.
+  - Full pipeline tick latency (calibrate + TFLite + One-Euro + state + JSON + mapper): **`0.42 ms` mean**, **`1.02 ms` p95**.
+  - Multi-process E2E replay of real `neutral` + `left_pull` clips calibrated cleanly and produced `held=['A', 'S']`.
+- **Verification:** `python -m unittest discover -s tests -v` — **22/22 tests passed**.
 
 ### Step 6 — Camera Modality & Asphalt Legends Live Integration
-- **Status:** Deferred (per user request: after steering AI is perfected and game is installed)
+- **Status:** Next / Deferred (ready whenever you want to test live phone streaming, add Smartphone 2 camera gestures, or bind Asphalt Legends)

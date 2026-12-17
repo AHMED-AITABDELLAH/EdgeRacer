@@ -68,13 +68,18 @@ class ControlUdpReceiver:
                 self._packets_rejected += 1
             return False
 
+        now = time.monotonic()
         with self._lock:
-            if msg.sequence <= self._last_sequence:
+            gap_s = (now - self._last_received_monotonic) if self._last_received_monotonic > 0.0 else float("inf")
+            is_session_restart = msg.sequence <= self._last_sequence and msg.sequence <= 5 and gap_s > 0.5
+            if is_session_restart:
+                self._last_sequence = -1
+            elif msg.sequence <= self._last_sequence:
                 self._packets_rejected += 1
                 return False
             self._last_sequence = msg.sequence
             self._latest = msg
-            self._last_received_monotonic = time.monotonic()
+            self._last_received_monotonic = now
             self._packets_received += 1
         return True
 
