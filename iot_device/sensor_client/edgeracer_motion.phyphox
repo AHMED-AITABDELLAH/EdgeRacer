@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phyphox version="1.14">
+    <title>EdgeRacer Motion Recording</title>
+    <category>Simple custom experiments</category>
+    <color>red</color>
+    <description>Streams accelerometer and gyroscope readings to the EdgeRacer laptop.</description>
+
+    <data-containers>
+        <container size="0">acc_time</container>
+        <container size="0">accX</container>
+        <container size="0">accY</container>
+        <container size="0">accZ</container>
+        <container size="0">gyr_time</container>
+        <container size="0">gyrX</container>
+        <container size="0">gyrY</container>
+        <container size="0">gyrZ</container>
+    </data-containers>
+
+    <input>
+        <sensor type="accelerometer" rate="100">
+            <output component="x">accX</output>
+            <output component="y">accY</output>
+            <output component="z">accZ</output>
+            <output component="t">acc_time</output>
+        </sensor>
+        <sensor type="gyroscope" rate="100">
+            <output component="x">gyrX</output>
+            <output component="y">gyrY</output>
+            <output component="z">gyrZ</output>
+            <output component="t">gyr_time</output>
+        </sensor>
+    </input>
+
+    <views>
+        <view label="Accelerometer">
+            <graph label="Acceleration X" timeOnX="true" labelX="t (s)" labelY="a (m/s²)" partialUpdate="true">
+                <input axis="x">acc_time</input>
+                <input axis="y">accX</input>
+            </graph>
+            <graph label="Acceleration Y" timeOnX="true" labelX="t (s)" labelY="a (m/s²)" partialUpdate="true">
+                <input axis="x">acc_time</input>
+                <input axis="y">accY</input>
+            </graph>
+            <graph label="Acceleration Z" timeOnX="true" labelX="t (s)" labelY="a (m/s²)" partialUpdate="true">
+                <input axis="x">acc_time</input>
+                <input axis="y">accZ</input>
+            </graph>
+        </view>
+        <view label="Gyroscope">
+            <graph label="Gyroscope X" timeOnX="true" labelX="t (s)" labelY="ω (rad/s)" partialUpdate="true">
+                <input axis="x">gyr_time</input>
+                <input axis="y">gyrX</input>
+            </graph>
+            <graph label="Gyroscope Y" timeOnX="true" labelX="t (s)" labelY="ω (rad/s)" partialUpdate="true">
+                <input axis="x">gyr_time</input>
+                <input axis="y">gyrY</input>
+            </graph>
+            <graph label="Gyroscope Z" timeOnX="true" labelX="t (s)" labelY="ω (rad/s)" partialUpdate="true">
+                <input axis="x">gyr_time</input>
+                <input axis="y">gyrZ</input>
+            </graph>
+        </view>
+    </views>
+
+    <export>
+        <set name="Accelerometer">
+            <data name="Time (s)">acc_time</data>
+            <data name="Acceleration x (m/s²)">accX</data>
+            <data name="Acceleration y (m/s²)">accY</data>
+            <data name="Acceleration z (m/s²)">accZ</data>
+        </set>
+        <set name="Gyroscope">
+            <data name="Time (s)">gyr_time</data>
+            <data name="Gyroscope x (rad/s)">gyrX</data>
+            <data name="Gyroscope y (rad/s)">gyrY</data>
+            <data name="Gyroscope z (rad/s)">gyrZ</data>
+        </set>
+    </export>
+
+    <network>
+        <!-- Update the address if the laptop's Wi-Fi IPv4 address changes. -->
+        <connection id="edgeracer-motion" service="mqtt/json" address="192.168.1.5:1883"
+                    sendTopic="edgeracer/motion/raw" interval="0.05" persistence="true">
+            <send id="accT" keep="false">acc_time</send>
+            <send id="accX" keep="false">accX</send>
+            <send id="accY" keep="false">accY</send>
+            <send id="accZ" keep="false">accZ</send>
+            <send id="gyrT" keep="false">gyr_time</send>
+            <send id="gyrX" keep="false">gyrX</send>
+            <send id="gyrY" keep="false">gyrY</send>
+            <send id="gyrZ" keep="false">gyrZ</send>
+        </connection>
+    </network>
+</phyphox>

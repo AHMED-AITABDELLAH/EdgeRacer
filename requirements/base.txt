@@ -1,0 +1,8 @@
+numpy
+pandas
+pyyaml
+matplotlib
+tensorflow
+scikit-learn
+scipy
+paho-mqtt

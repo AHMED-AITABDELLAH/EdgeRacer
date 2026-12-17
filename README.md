@@ -1,2 +1,18 @@
 # EdgeRacer
 
+**EdgeRacer: A Multimodal Smartphone-Based Racing Control System Using Edge Computing**
+
+Rebuilt cleanly around the distributed Fog & Edge Computing architecture defined in `Smartphone Motion-Controlled Racing Game Proposal.pdf`.
+
+## Architecture
+
+- `iot_device/` — Smartphone 1 motion acquisition (phyphox MQTT + CSV replay) and transmission.
+- `camera_device/` — Smartphone 2 camera/gesture client *(deferred until motion/steering AI is perfected)*.
+- `edge_node/` — Edge processing node: stream alignment, calibration, ML motion inference, smoothing, controller state machine, and monitoring.
+- `destination/` — Game host receiver: maps unified control states to PC keyboard inputs with safe key-release watchdogs.
+- `ml/` — Physics-grounded synthetic + real-calibrated dataset generation, training, evaluation, and model optimization/quantization.
+- `shared/` — Shared configuration, message schemas, and protocol specification.
+- `tests/` — Automated unit and integration tests.
+- `docs/` — Architecture notes, sensor mapping, and evaluation reports.
+
+See `PROGRESS.md` for current build status, test results, and next steps.
