@@ -56,10 +56,8 @@ def _build_finger_chain(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Build PIP, DIP, TIP 3D positions from MCP base using cumulative flexion + abduction."""
     mcp_flex, pip_flex, dip_flex, abd = angles
-    # Base direction points upward (-Y) with lateral splay (abd around Z)
     base_dir = np.array([np.sin(abd), -np.cos(abd), 0.0], dtype=np.float64)
 
-    # Flexion rotates -Y toward -Z (palm side) and then +Y (curled into palm)
     d1 = _rot_x(mcp_flex) @ base_dir
     pip = mcp_pos + lengths[0] * d1
 
@@ -94,7 +92,6 @@ def synthesize_hand_landmarks(
     pts[13] = [0.20, -0.96, 0.0]  # RING_MCP
     pts[17] = [0.46, -0.84, 0.0]  # PINKY_MCP
 
-    # Finger bone lengths (normalized to palm width ~ 1.0)
     pts[6], pts[7], pts[8] = _build_finger_chain(
         pts[5], (0.46 * b_scale[1], 0.30 * b_scale[1], 0.22 * b_scale[1]), pose.index
     )
@@ -108,13 +105,11 @@ def synthesize_hand_landmarks(
         pts[17], (0.38 * b_scale[4], 0.24 * b_scale[4], 0.19 * b_scale[4]), pose.pinky
     )
 
-    # Thumb kinematics: starts from CMC pointing outward (-X) and upward (-Y)
     cmc_abd, t_mcp_flex, t_ip_flex, palm_cross = pose.thumb
     t_dir0 = np.array([-np.sin(cmc_abd), -np.cos(cmc_abd), -0.12], dtype=np.float64)
     t_dir0 /= np.linalg.norm(t_dir0)
     pts[2] = pts[1] + 0.34 * b_scale[0] * t_dir0
 
-    # Thumb flexion bends across the palm (+X and -Z)
     cross_rot = _rot_y(-palm_cross) @ _rot_x(t_mcp_flex)
     t_dir1 = cross_rot @ t_dir0
     pts[3] = pts[2] + 0.30 * b_scale[0] * t_dir1
@@ -122,15 +117,12 @@ def synthesize_hand_landmarks(
     t_dir2 = _rot_y(-palm_cross * 1.2) @ _rot_x(t_mcp_flex + t_ip_flex) @ t_dir0
     pts[4] = pts[3] + 0.26 * b_scale[0] * t_dir2
 
-    # Apply 3D hand orientation
     rot = _rot_z(pose.roll) @ _rot_y(pose.yaw) @ _rot_x(pose.pitch)
     pts = pts @ rot.T
 
-    # Mirror X for Left hand in camera coordinates
     if handedness == "Left":
         pts[:, 0] *= -1.0
 
-    # Scale to camera image coordinates and translate wrist/palm center
     pts_img = pts * palm_scale_img
     pts_img[:, 0] += center_xy[0]
     pts_img[:, 1] += center_xy[1]
@@ -141,7 +133,12 @@ def synthesize_hand_landmarks(
     return pts_img.astype(np.float32)
 
 
-def sample_pose_params(label: str, rng: np.random.Generator, handedness: str = "Right") -> HandPoseParams:
+def sample_pose_params(
+    label: str,
+    rng: np.random.Generator,
+    handedness: str = "Right",
+    none_submode: str | None = None,
+) -> HandPoseParams:
     """Sample realistic articulated joint angles and 3D orientation for a static gesture class."""
     deg = np.deg2rad
     if label == "OPEN_PALM":
@@ -169,10 +166,6 @@ def sample_pose_params(label: str, rng: np.random.Generator, handedness: str = "
         )
 
     if label == "THUMBS_UP":
-        # Hand rotated sideways so thumb points upward (-Y in image)
-        # For Right hand, thumb is on -X, so rotating +75..+105 deg around Z points thumb UP (-Y)!
-        # Wait: R_z(+90) maps [-1, 0, 0] -> [0, -1, 0] (UP!).
-        # Note: handedness mirroring happens after 3D rotation, so roll=+85 works identically for Left & Right!
         return HandPoseParams(
             index=(deg(rng.uniform(82, 105)), deg(rng.uniform(92, 115)), deg(rng.uniform(55, 85)), deg(rng.uniform(-3, 3))),
             middle=(deg(rng.uniform(85, 108)), deg(rng.uniform(95, 118)), deg(rng.uniform(55, 85)), deg(rng.uniform(-3, 3))),
@@ -197,14 +190,15 @@ def sample_pose_params(label: str, rng: np.random.Generator, handedness: str = "
         )
 
     if label == "NONE":
-        submode = rng.choice(["driving_grip", "relaxed", "pointing_or_partial"], p=[0.55, 0.25, 0.20])
+        submode = none_submode or str(
+            rng.choice(["driving_grip", "relaxed", "index_point", "three_fingers", "side_fist"], p=[0.45, 0.25, 0.10, 0.10, 0.10])
+        )
         if submode == "driving_grip":
-            # Two-handed landscape phone grip: fingers semi-curled around phone edge, steering roll
             return HandPoseParams(
-                index=(deg(rng.uniform(35, 68)), deg(rng.uniform(45, 80)), deg(rng.uniform(25, 55)), deg(rng.uniform(-6, 4))),
-                middle=(deg(rng.uniform(38, 70)), deg(rng.uniform(48, 82)), deg(rng.uniform(25, 55)), deg(rng.uniform(-4, 4))),
-                ring=(deg(rng.uniform(40, 72)), deg(rng.uniform(50, 85)), deg(rng.uniform(25, 55)), deg(rng.uniform(-2, 6))),
-                pinky=(deg(rng.uniform(38, 70)), deg(rng.uniform(45, 80)), deg(rng.uniform(25, 55)), deg(rng.uniform(2, 10))),
+                index=(deg(rng.uniform(38, 68)), deg(rng.uniform(48, 80)), deg(rng.uniform(28, 55)), deg(rng.uniform(-6, 4))),
+                middle=(deg(rng.uniform(40, 70)), deg(rng.uniform(50, 82)), deg(rng.uniform(28, 55)), deg(rng.uniform(-4, 4))),
+                ring=(deg(rng.uniform(42, 72)), deg(rng.uniform(52, 85)), deg(rng.uniform(28, 55)), deg(rng.uniform(-2, 6))),
+                pinky=(deg(rng.uniform(40, 70)), deg(rng.uniform(48, 80)), deg(rng.uniform(28, 55)), deg(rng.uniform(2, 10))),
                 thumb=(deg(rng.uniform(22, 48)), deg(rng.uniform(18, 45)), deg(rng.uniform(15, 40)), deg(rng.uniform(15, 45))),
                 pitch=deg(rng.uniform(-30, 30)),
                 yaw=deg(rng.uniform(-35, 35)),
@@ -212,18 +206,16 @@ def sample_pose_params(label: str, rng: np.random.Generator, handedness: str = "
             )
         if submode == "relaxed":
             return HandPoseParams(
-                index=(deg(rng.uniform(22, 48)), deg(rng.uniform(25, 55)), deg(rng.uniform(15, 35)), deg(rng.uniform(-8, 2))),
-                middle=(deg(rng.uniform(24, 50)), deg(rng.uniform(28, 58)), deg(rng.uniform(15, 35)), deg(rng.uniform(-4, 4))),
-                ring=(deg(rng.uniform(28, 55)), deg(rng.uniform(32, 62)), deg(rng.uniform(18, 40)), deg(rng.uniform(0, 8))),
-                pinky=(deg(rng.uniform(30, 58)), deg(rng.uniform(35, 65)), deg(rng.uniform(18, 40)), deg(rng.uniform(4, 14))),
-                thumb=(deg(rng.uniform(25, 45)), deg(rng.uniform(15, 35)), deg(rng.uniform(10, 30)), deg(rng.uniform(10, 35))),
+                index=(deg(rng.uniform(32, 56)), deg(rng.uniform(38, 66)), deg(rng.uniform(20, 42)), deg(rng.uniform(-8, 2))),
+                middle=(deg(rng.uniform(34, 58)), deg(rng.uniform(40, 68)), deg(rng.uniform(20, 42)), deg(rng.uniform(-4, 4))),
+                ring=(deg(rng.uniform(36, 62)), deg(rng.uniform(42, 70)), deg(rng.uniform(22, 45)), deg(rng.uniform(0, 8))),
+                pinky=(deg(rng.uniform(38, 64)), deg(rng.uniform(44, 72)), deg(rng.uniform(22, 45)), deg(rng.uniform(4, 14))),
+                thumb=(deg(rng.uniform(25, 45)), deg(rng.uniform(18, 38)), deg(rng.uniform(12, 32)), deg(rng.uniform(12, 38))),
                 pitch=deg(rng.uniform(-25, 25)),
                 yaw=deg(rng.uniform(-30, 30)),
                 roll=deg(rng.uniform(-30, 30)),
             )
-        # Ambiguous / partial poses (e.g. index pointing only, or 3 fingers up, or thumb sideways)
-        variant = rng.choice(["index_point", "three_fingers", "side_fist"])
-        if variant == "index_point":
+        if submode == "index_point":
             return HandPoseParams(
                 index=(deg(rng.uniform(0, 15)), deg(rng.uniform(0, 15)), deg(rng.uniform(0, 10)), deg(rng.uniform(-8, 4))),
                 middle=(deg(rng.uniform(80, 105)), deg(rng.uniform(90, 115)), deg(rng.uniform(55, 85)), deg(rng.uniform(-3, 3))),
@@ -234,7 +226,7 @@ def sample_pose_params(label: str, rng: np.random.Generator, handedness: str = "
                 yaw=deg(rng.uniform(-25, 25)),
                 roll=deg(rng.uniform(-25, 25)),
             )
-        if variant == "three_fingers":
+        if submode == "three_fingers":
             return HandPoseParams(
                 index=(deg(rng.uniform(0, 15)), deg(rng.uniform(0, 15)), deg(rng.uniform(0, 10)), deg(rng.uniform(-15, -5))),
                 middle=(deg(rng.uniform(0, 15)), deg(rng.uniform(0, 15)), deg(rng.uniform(0, 10)), deg(rng.uniform(-3, 3))),
@@ -268,13 +260,14 @@ def generate_static_session(
     seed: int = 42,
     handedness: str | None = None,
     source: str = "synthetic",
+    none_submode: str | None = None,
 ) -> list[tuple[HandLandmarkFrameMessage, str]]:
     """Generate one temporally coherent synthetic session for a single static gesture."""
     if label not in STATIC_GESTURES:
         raise ValueError(f"label must be one of {STATIC_GESTURES}, got {label!r}")
     rng = np.random.default_rng(seed)
     hand = handedness or str(rng.choice(["Right", "Left"]))
-    base_pose = sample_pose_params(label, rng, handedness=hand)
+    base_pose = sample_pose_params(label, rng, handedness=hand, none_submode=none_submode)
     bone_scale = rng.uniform(0.90, 1.10, size=5)
     base_cx = float(rng.uniform(0.25, 0.75))
     base_cy = float(rng.uniform(0.35, 0.78))
@@ -286,7 +279,6 @@ def generate_static_session(
     t0 = 1790000000.0 + session_id * 10.0
     for i in range(n_frames):
         t = t0 + i / fps
-        # Smooth natural hand sway & breathing drift within the take
         phase = 2.0 * np.pi * (i / max(1, n_frames))
         cx = base_cx + 0.015 * np.sin(phase)
         cy = base_cy + 0.012 * np.cos(phase * 1.3)
@@ -332,22 +324,7 @@ def generate_continuous_vision_session(
     include_false_circles: bool = True,
     include_dropouts: bool = True,
 ) -> list[tuple[HandLandmarkFrameMessage, str]]:
-    """Generate a realistic multi-gesture continuous session for temporal & E2E testing.
-
-    Sequence includes:
-    - ``NONE`` driving grip (with steering-like lateral sway)
-    - ``OPEN_PALM`` activation hold
-    - ``NONE`` driving grip
-    - ``THUMBS_UP`` nitro hold
-    - ``NONE`` driving grip
-    - ``PEACE_SIGN`` drift hold
-    - ``NONE`` driving grip
-    - Optional partial/false circle (must remain ``NONE``)
-    - Optional full ``SWIRL`` (CW) circular trajectory
-    - ``NONE`` driving grip
-    - ``CLOSED_FIST`` deactivation hold
-    - Optional brief tracking dropout (``hand_present=False``)
-    """
+    """Generate a realistic multi-gesture continuous session for temporal & E2E testing."""
     rng = np.random.default_rng(seed)
     hand = "Right"
     bone_scale = np.ones(5, dtype=np.float64)
@@ -383,7 +360,7 @@ def generate_continuous_vision_session(
     for seg_label, dur_s, motion_kind in segments:
         n_seg = max(2, int(round(dur_s * fps)))
         pose_label = "NONE" if seg_label == "SWIRL" else seg_label
-        pose = sample_pose_params(pose_label, rng, handedness=hand)
+        pose = sample_pose_params(pose_label, rng, handedness=hand, none_submode="driving_grip" if pose_label == "NONE" else None)
         for k in range(n_seg):
             seq += 1
             t += dt
@@ -407,13 +384,11 @@ def generate_continuous_vision_session(
                 cx = base_cx + 0.10 * np.sin(2.0 * np.pi * u)
                 cy = base_cy + 0.02 * np.cos(2.0 * np.pi * u)
             elif motion_kind == "partial_arc":
-                # Only 140 degrees of an arc — must NOT trigger SWIRL
                 ang = np.deg2rad(140.0) * u
                 r = 0.11
                 cx = base_cx + r * np.cos(ang)
                 cy = base_cy + r * np.sin(ang)
             elif motion_kind == "swirl_cw":
-                # Full 380-degree circle with radius ~ 0.95 palm scales
                 ang = 2.0 * np.pi * 1.06 * u
                 r = 0.12
                 cx = base_cx + r * np.cos(ang)

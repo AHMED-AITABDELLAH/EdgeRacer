@@ -1,0 +1,6 @@
+{
+  "params": 6341,
+  "epochs_ran": 21,
+  "val_accuracy": 1.0,
+  "test_accuracy": 1.0
+}

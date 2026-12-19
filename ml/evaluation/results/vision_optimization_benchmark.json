@@ -1,0 +1,23 @@
+{
+  "keras_fp32": {
+    "size_kb": 104.26,
+    "accuracy": 1.0,
+    "macro_f1": 1.0,
+    "mean_latency_ms": 3.8342,
+    "p95_latency_ms": 5.6832
+  },
+  "tflite_fp32": {
+    "size_kb": 27.07,
+    "accuracy": 1.0,
+    "macro_f1": 1.0,
+    "mean_latency_ms": 0.0032,
+    "p95_latency_ms": 0.0046
+  },
+  "tflite_quant": {
+    "size_kb": 10.46,
+    "accuracy": 1.0,
+    "macro_f1": 1.0,
+    "mean_latency_ms": 0.0033,
+    "p95_latency_ms": 0.0052
+  }
+}

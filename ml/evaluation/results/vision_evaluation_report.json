@@ -1,0 +1,166 @@
+{
+  "selected_model": "tflite_mlp_quant",
+  "classes": [
+    "NONE",
+    "OPEN_PALM",
+    "CLOSED_FIST",
+    "THUMBS_UP",
+    "PEACE_SIGN"
+  ],
+  "geometric_baseline": {
+    "name": "geometric_baseline",
+    "accuracy": 0.95422,
+    "macro_f1": 0.95313,
+    "per_class": {
+      "NONE": {
+        "precision": 0.9917,
+        "recall": 0.8,
+        "f1": 0.8856
+      },
+      "OPEN_PALM": {
+        "precision": 0.9109,
+        "recall": 1.0,
+        "f1": 0.9534
+      },
+      "CLOSED_FIST": {
+        "precision": 0.9978,
+        "recall": 0.9978,
+        "f1": 0.9978
+      },
+      "THUMBS_UP": {
+        "precision": 1.0,
+        "recall": 0.9733,
+        "f1": 0.9865
+      },
+      "PEACE_SIGN": {
+        "precision": 0.8911,
+        "recall": 1.0,
+        "f1": 0.9424
+      }
+    },
+    "confusion_matrix": [
+      [
+        360,
+        44,
+        0,
+        0,
+        46
+      ],
+      [
+        0,
+        450,
+        0,
+        0,
+        0
+      ],
+      [
+        1,
+        0,
+        449,
+        0,
+        0
+      ],
+      [
+        2,
+        0,
+        1,
+        438,
+        9
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        450
+      ]
+    ],
+    "mean_latency_ms": 0.3675,
+    "p95_latency_ms": 0.5826,
+    "false_activation_probe": {
+      "total_none_frames": 1800,
+      "raw_false_frame_rate": 0.29889,
+      "debounced_false_activations": 6,
+      "false_activations_per_min": 6.0
+    },
+    "model_size_kb": 0.0
+  },
+  "tflite_mlp_quant": {
+    "name": "tflite_mlp_quant",
+    "accuracy": 1.0,
+    "macro_f1": 1.0,
+    "per_class": {
+      "NONE": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "OPEN_PALM": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "CLOSED_FIST": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "THUMBS_UP": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "PEACE_SIGN": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    },
+    "confusion_matrix": [
+      [
+        450,
+        0,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        450,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        450,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        450,
+        0
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        450
+      ]
+    ],
+    "mean_latency_ms": 0.0222,
+    "p95_latency_ms": 0.034,
+    "false_activation_probe": {
+      "total_none_frames": 1800,
+      "raw_false_frame_rate": 0.0,
+      "debounced_false_activations": 0,
+      "false_activations_per_min": 0.0
+    },
+    "model_size_kb": 10.46
+  }
+}
