@@ -6,3 +6,6 @@ tensorflow
 scikit-learn
 scipy
 paho-mqtt
+opencv-contrib-python
+mediapipe
+websockets

@@ -48,10 +48,19 @@ DEFAULT_KEY_BINDINGS: dict[str, str] = {
 }
 
 # Valid discrete vision gestures (used when camera modality is enabled)
-VALID_GESTURES: tuple[str, ...] = (
+STATIC_GESTURES: tuple[str, ...] = (
     "NONE",
     "OPEN_PALM",
     "CLOSED_FIST",
     "THUMBS_UP",
-    "DRIFT_POSE",
+    "PEACE_SIGN",
 )
+VALID_GESTURES: tuple[str, ...] = (*STATIC_GESTURES, "SWIRL")
+
+# Camera / hand-landmark constants
+NUM_HAND_LANDMARKS: int = 21
+LANDMARK_FEATURE_DIM: int = NUM_HAND_LANDMARKS * 3
+VALID_CAMERA_SOURCES: tuple[str, ...] = ("webcam", "phone-web", "synthetic")
+VALID_HANDEDNESS: tuple[str, ...] = ("Left", "Right", "Unknown")
+DEFAULT_CAMERA_HTTP_PORT: int = 8443
+DEFAULT_CAMERA_WS_PORT: int = 8765

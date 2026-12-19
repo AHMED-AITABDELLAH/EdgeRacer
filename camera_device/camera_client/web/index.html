@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>EdgeRacer — Smartphone 2 Camera</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --ok: #16a34a;
+      --warn: #d97706;
+      --err: #dc2626;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .card {
+      max-width: 540px;
+      margin: 0 auto 14px auto;
+      background: var(--card);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    h1 { font-size: 1.15rem; margin: 0 0 8px 0; }
+    .badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: #475569;
+    }
+    .badge.ok { background: var(--ok); }
+    .badge.warn { background: var(--warn); }
+    .badge.err { background: var(--err); }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--accent);
+      color: #0f172a;
+    }
+    button.secondary { background: #334155; color: var(--text); }
+    .stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #020617;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+    video, canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    .meta { font-family: ui-monospace, Consolas, monospace; font-size: 0.82rem; color: var(--muted); margin-top: 8px; }
+    .warn-box {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      background: rgba(217, 119, 6, 0.18);
+      border: 1px solid var(--warn);
+      font-size: 0.85rem;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>EdgeRacer — Smartphone 2 Vision Client</h1>
+    <div>
+      WS: <span id="wsBadge" class="badge">DISCONNECTED</span>
+      Cam: <span id="camBadge" class="badge">IDLE</span>
+    </div>
+    <div id="secureWarn" class="warn-box">
+      Browser camera access requires HTTPS (or localhost). If camera permission is blocked on LAN HTTP,
+      enable TLS on <code>camera_device</code> or use Synthetic Test Mode below.
+    </div>
+    <div class="row">
+      <button id="startCamBtn">Start Camera</button>
+      <button id="stopCamBtn" class="secondary">Stop</button>
+    </div>
+    <div class="stage">
+      <video id="video" playsinline muted></video>
+      <canvas id="overlay"></canvas>
+    </div>
+    <div class="meta" id="stats">Frames sent: 0 | Hand: NONE | FPS: 0.0</div>
+  </div>
+
+  <div class="card">
+    <h1>Synthetic Landmark Test Mode (No Camera Needed)</h1>
+    <div class="row">
+      <button class="secondary" onclick="sendSyntheticPose('NONE')">NONE</button>
+      <button class="secondary" onclick="sendSyntheticPose('OPEN_PALM')">OPEN_PALM</button>
+      <button class="secondary" onclick="sendSyntheticPose('CLOSED_FIST')">CLOSED_FIST</button>
+      <button class="secondary" onclick="sendSyntheticPose('THUMBS_UP')">THUMBS_UP</button>
+      <button class="secondary" onclick="sendSyntheticPose('PEACE_SIGN')">PEACE_SIGN</button>
+    </div>
+  </div>
+
+  <script type="module">
+    const params = new URLSearchParams(window.location.search);
+    const defaultProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsPort = params.get("ws_port") || "8765";
+    const wsUrl = params.get("ws") || `${defaultProto}//${window.location.hostname}:${wsPort}`;
+
+    const wsBadge = document.getElementById("wsBadge");
+    const camBadge = document.getElementById("camBadge");
+    const secureWarn = document.getElementById("secureWarn");
+    const statsEl = document.getElementById("stats");
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("overlay");
+    const ctx = canvas.getContext("2d");
+
+    if (!window.isSecureContext) {
+      secureWarn.style.display = "block";
+    }
+
+    let ws = null;
+    let seq = 0;
+    let framesSent = 0;
+    let stream = null;
+    let running = false;
+    let handLandmarker = null;
+    let batch = [];
+    let lastSendMs = 0;
+
+    function setBadge(el, text, cls) {
+      el.textContent = text;
+      el.className = `badge ${cls || ""}`.trim();
+    }
+
+    function connectWs() {
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+      ws = new WebSocket(wsUrl);
+      ws.onopen = () => setBadge(wsBadge, "CONNECTED", "ok");
+      ws.onclose = () => {
+        setBadge(wsBadge, "DISCONNECTED", "err");
+        setTimeout(connectWs, 1500);
+      };
+      ws.onerror = () => setBadge(wsBadge, "ERROR", "err");
+    }
+
+    function sendStatus(status, detail = "") {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "client_status", status, detail, timestamp: Date.now() / 1000 }));
+      }
+    }
+
+    function flushBatch(force = false) {
+      const now = performance.now();
+      if (!ws || ws.readyState !== WebSocket.OPEN || batch.length === 0) return;
+      if (!force && batch.length < 2 && (now - lastSendMs) < 40) return;
+      ws.send(JSON.stringify({ type: "hand_landmarks_batch", frames: batch }));
+      framesSent += batch.length;
+      batch = [];
+      lastSendMs = now;
+    }
+
+    async function ensureLandmarker() {
+      if (handLandmarker) return handLandmarker;
+      const vision = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+      const fileset = await vision.FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      handLandmarker = await vision.HandLandmarker.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+        },
+        runningMode: "VIDEO",
+        numHands: 1,
+      });
+      return handLandmarker;
+    }
+
+    function drawLandmarks(lms) {
+      canvas.width = video.videoWidth || 640;
+      canvas.height = video.videoHeight || 480;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      if (!lms || lms.length !== 21) return;
+      ctx.fillStyle = "#22c55e";
+      for (const pt of lms) {
+        ctx.beginPath();
+        ctx.arc(pt.x * canvas.width, pt.y * canvas.height, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    async function loop() {
+      if (!running) return;
+      if (video.readyState >= 2 && handLandmarker) {
+        const nowMs = performance.now();
+        const res = handLandmarker.detectForVideo(video, nowMs);
+        const hasHand = res.landmarks && res.landmarks.length > 0;
+        const lms = hasHand ? res.landmarks[0] : [];
+        const handedness = (hasHand && res.handednesses?.[0]?.[0]?.categoryName) || "Unknown";
+        const conf = (hasHand && res.handednesses?.[0]?.[0]?.score) || 0.0;
+        drawLandmarks(lms);
+        seq += 1;
+        batch.push({
+          type: "hand_landmarks",
+          device_id: "phone-web",
+          sequence: seq,
+          timestamp: Date.now() / 1000,
+          source: "phone-web",
+          hand_present: hasHand,
+          handedness: handedness === "Left" || handedness === "Right" ? handedness : "Unknown",
+          detector_confidence: hasHand ? Math.min(1, Math.max(0, conf)) : 0.0,
+          landmarks: hasHand ? lms.map((p) => [p.x, p.y, p.z]) : [],
+        });
+        flushBatch(false);
+        statsEl.textContent = `Frames sent: ${framesSent} | Hand: ${hasHand ? handedness : "NONE"}`;
+      }
+      requestAnimationFrame(loop);
+    }
+
+    document.getElementById("startCamBtn").onclick = async () => {
+      connectWs();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setBadge(camBadge, "UNAVAILABLE", "err");
+        sendStatus("permission_denied", "mediaDevices.getUserMedia unavailable (insecure context?)");
+        return;
+      }
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } });
+        video.srcObject = stream;
+        await video.play();
+        setBadge(camBadge, "LOADING MODEL", "warn");
+        await ensureLandmarker();
+        running = true;
+        setBadge(camBadge, "ACTIVE", "ok");
+        sendStatus("camera_ready", "streaming landmarks");
+        requestAnimationFrame(loop);
+      } catch (err) {
+        setBadge(camBadge, "DENIED / ERROR", "err");
+        sendStatus("permission_denied", String(err));
+      }
+    };
+
+    document.getElementById("stopCamBtn").onclick = () => {
+      running = false;
+      if (stream) {
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+      }
+      setBadge(camBadge, "STOPPED", "");
+    };
+
+    window.sendSyntheticPose = (poseName) => {
+      connectWs();
+      const base = [
+        [0.50, 0.70, 0.0], [0.46, 0.66, -0.01], [0.43, 0.61, -0.01], [0.40, 0.56, -0.01], [0.37, 0.51, -0.01],
+        [0.45, 0.56, 0.0], [0.44, 0.49, 0.0], [0.43, 0.43, 0.0], [0.42, 0.38, 0.0],
+        [0.49, 0.55, 0.0], [0.49, 0.47, 0.0], [0.49, 0.41, 0.0], [0.49, 0.35, 0.0],
+        [0.53, 0.56, 0.0], [0.54, 0.49, 0.0], [0.54, 0.43, 0.0], [0.54, 0.38, 0.0],
+        [0.57, 0.58, 0.0], [0.58, 0.52, 0.0], [0.59, 0.47, 0.0], [0.59, 0.43, 0.0],
+      ];
+      if (poseName === "CLOSED_FIST") {
+        for (const idx of [6,7,8,10,11,12,14,15,16,18,19,20]) base[idx][1] = 0.63;
+        base[4] = [0.49, 0.60, -0.03];
+      } else if (poseName === "PEACE_SIGN") {
+        for (const idx of [14,15,16,18,19,20]) base[idx][1] = 0.63;
+        base[4] = [0.50, 0.60, -0.03];
+      } else if (poseName === "THUMBS_UP") {
+        for (const idx of [6,7,8,10,11,12,14,15,16,18,19,20]) base[idx][1] = 0.63;
+        base[4] = [0.48, 0.36, 0.0];
+      } else if (poseName === "NONE") {
+        for (const idx of [7,8,11,12,15,16,19,20]) base[idx][1] = 0.58;
+      }
+      for (let k = 0; k < 6; k++) {
+        seq += 1;
+        batch.push({
+          type: "hand_landmarks",
+          device_id: "phone-web-synthetic",
+          sequence: seq,
+          timestamp: Date.now() / 1000 + k * 0.033,
+          source: "phone-web",
+          hand_present: true,
+          handedness: "Right",
+          detector_confidence: 0.96,
+          landmarks: base,
+        });
+      }
+      flushBatch(true);
+      sendStatus("synthetic_mode", poseName);
+      statsEl.textContent = `Frames sent: ${framesSent} | Synthetic: ${poseName}`;
+    };
+
+    connectWs();
+  </script>
+</body>
+</html>

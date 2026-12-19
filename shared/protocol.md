@@ -25,8 +25,24 @@ Transport: UDP JSON (default `127.0.0.1:5555`) or MQTT bridge from phyphox (`edg
 }
 ```
 
-## 2. `camera_device` -> `edge_node` (`VisionEventMessage`) *(deferred)*
-Transport: UDP JSON (default `127.0.0.1:5557`).
+## 2. `camera_device` -> `edge_node` (`HandLandmarkFrameMessage` & `VisionEventMessage`)
+Transport: UDP JSON (default `127.0.0.1:5557`). Smartphone 2 browser camera sends compact landmarks over WebSocket to `camera_device`, which forwards `HandLandmarkFrameMessage` to `edge_node`.
+
+```json
+{
+  "type": "hand_landmarks",
+  "device_id": "camera-webcam",
+  "sequence": 12,
+  "timestamp": 1790000000.200,
+  "source": "webcam",
+  "hand_present": true,
+  "handedness": "Right",
+  "detector_confidence": 0.96,
+  "landmarks": [[0.5, 0.7, 0.0], "... 21 (x,y,z) points ..."]
+}
+```
+
+Pre-classified or edge-emitted discrete gesture events use `VisionEventMessage` (`NONE`, `OPEN_PALM`, `CLOSED_FIST`, `THUMBS_UP`, `PEACE_SIGN`, `SWIRL`):
 
 ```json
 {
@@ -60,4 +76,5 @@ Transport: UDP JSON (default `127.0.0.1:5556`).
 ### Safety Rules
 - If `controller_active` is `false`, `destination` must release all held keys immediately.
 - If `destination` receives no valid `ControlStateMessage` within `STALE_CONTROL_TIMEOUT_S` (0.50 s), it must release all held keys.
-- Out-of-order packets (`sequence <= last_sequence`) are ignored.
+- Out-of-order packets (`sequence <= last_sequence`) are ignored (with session-restart recovery when a sender restarts from sequence `<= 5` after a gap or device change).
+- `SWIRL` is detected and displayed in telemetry/dashboard, and does not press an assumed game key until Asphalt Legends bindings are verified.

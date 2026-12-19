@@ -7,7 +7,12 @@ import math
 from dataclasses import asdict, dataclass
 from typing import Any
 
-from shared.config import VALID_GESTURES
+from shared.config import (
+    NUM_HAND_LANDMARKS,
+    VALID_CAMERA_SOURCES,
+    VALID_GESTURES,
+    VALID_HANDEDNESS,
+)
 
 
 def _require_finite_float(value: Any, name: str) -> float:
@@ -135,6 +140,109 @@ class MotionBatchMessage:
 
 
 @dataclass(frozen=True)
+class HandLandmarkFrameMessage:
+    """Timestamped, sequenced 21-point hand-landmark frame sent from camera_device to edge_node."""
+
+    device_id: str
+    sequence: int
+    timestamp: float
+    source: str
+    hand_present: bool
+    handedness: str = "Unknown"
+    detector_confidence: float = 0.0
+    landmarks: tuple[tuple[float, float, float], ...] = ()
+
+    def __post_init__(self) -> None:
+        _require_non_empty_str(self.device_id, "device_id")
+        _require_non_negative_int(self.sequence, "sequence")
+        _require_finite_float(self.timestamp, "timestamp")
+        if self.source not in VALID_CAMERA_SOURCES:
+            raise ValueError(f"source must be one of {VALID_CAMERA_SOURCES}, got {self.source!r}")
+        _require_bool(self.hand_present, "hand_present")
+        if self.handedness not in VALID_HANDEDNESS:
+            raise ValueError(f"handedness must be one of {VALID_HANDEDNESS}, got {self.handedness!r}")
+        conf = _require_finite_float(self.detector_confidence, "detector_confidence")
+        if not 0.0 <= conf <= 1.0:
+            raise ValueError(f"detector_confidence must be in [0, 1], got {conf}")
+
+        if not self.hand_present:
+            if len(self.landmarks) != 0:
+                raise ValueError("landmarks must be empty when hand_present is False")
+            return
+
+        if len(self.landmarks) != NUM_HAND_LANDMARKS:
+            raise ValueError(
+                f"landmarks must contain {NUM_HAND_LANDMARKS} points when hand_present is True, "
+                f"got {len(self.landmarks)}"
+            )
+        validated: list[tuple[float, float, float]] = []
+        for idx, pt in enumerate(self.landmarks):
+            if not isinstance(pt, (tuple, list)) or len(pt) != 3:
+                raise ValueError(f"landmarks[{idx}] must be a 3-element (x, y, z) sequence")
+            x = _require_finite_float(pt[0], f"landmarks[{idx}].x")
+            y = _require_finite_float(pt[1], f"landmarks[{idx}].y")
+            z = _require_finite_float(pt[2], f"landmarks[{idx}].z")
+            if not (-10.0 <= x <= 10.0 and -10.0 <= y <= 10.0 and -10.0 <= z <= 10.0):
+                raise ValueError(f"landmarks[{idx}] coordinates out of valid range [-10, 10]: {(x, y, z)}")
+            validated.append((x, y, z))
+        object.__setattr__(self, "landmarks", tuple(validated))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "type": "hand_landmarks",
+            "device_id": self.device_id,
+            "sequence": self.sequence,
+            "timestamp": self.timestamp,
+            "source": self.source,
+            "hand_present": self.hand_present,
+            "handedness": self.handedness,
+            "detector_confidence": round(self.detector_confidence, 5),
+            "landmarks": [[round(c, 6) for c in pt] for pt in self.landmarks],
+        }
+
+    def to_json(self) -> str:
+        return json.dumps(self.to_dict(), separators=(",", ":"))
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> HandLandmarkFrameMessage:
+        if not isinstance(data, dict):
+            raise ValueError("HandLandmarkFrameMessage payload must be a JSON object")
+        if data.get("type") not in (None, "hand_landmarks"):
+            raise ValueError(f"Unexpected message type: {data.get('type')!r}")
+        raw_landmarks = data.get("landmarks", [])
+        if not isinstance(raw_landmarks, list):
+            raise ValueError("landmarks must be a list")
+        landmarks = tuple(
+            (
+                _require_finite_float(pt[0], f"landmarks[{i}][0]"),
+                _require_finite_float(pt[1], f"landmarks[{i}][1]"),
+                _require_finite_float(pt[2], f"landmarks[{i}][2]"),
+            )
+            if isinstance(pt, (list, tuple)) and len(pt) == 3
+            else (_ for _ in ()).throw(ValueError(f"landmarks[{i}] must be [x, y, z]"))
+            for i, pt in enumerate(raw_landmarks)
+        )
+        return cls(
+            device_id=_require_non_empty_str(data.get("device_id"), "device_id"),
+            sequence=_require_non_negative_int(data.get("sequence"), "sequence"),
+            timestamp=_require_finite_float(data.get("timestamp"), "timestamp"),
+            source=_require_non_empty_str(data.get("source"), "source"),
+            hand_present=_require_bool(data.get("hand_present"), "hand_present"),
+            handedness=_require_non_empty_str(data.get("handedness", "Unknown"), "handedness"),
+            detector_confidence=_require_finite_float(data.get("detector_confidence", 0.0), "detector_confidence"),
+            landmarks=landmarks,
+        )
+
+    @classmethod
+    def from_json(cls, raw: str | bytes) -> HandLandmarkFrameMessage:
+        try:
+            data = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Invalid JSON: {exc}") from exc
+        return cls.from_dict(data)
+
+
+@dataclass(frozen=True)
 class VisionEventMessage:
     """Gesture event sent from camera_device to edge_node."""
 
@@ -144,6 +252,8 @@ class VisionEventMessage:
     gesture: str
     confidence: float
     player_present: bool = True
+    event_id: str = ""
+    direction: str = ""
 
     def __post_init__(self) -> None:
         _require_non_empty_str(self.device_id, "device_id")
@@ -155,9 +265,13 @@ class VisionEventMessage:
         if not 0.0 <= conf <= 1.0:
             raise ValueError(f"confidence must be in [0, 1], got {conf}")
         _require_bool(self.player_present, "player_present")
+        if not isinstance(self.event_id, str):
+            raise ValueError("event_id must be a string")
+        if not isinstance(self.direction, str):
+            raise ValueError("direction must be a string")
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "type": "vision_event",
             "device_id": self.device_id,
             "sequence": self.sequence,
@@ -166,6 +280,11 @@ class VisionEventMessage:
             "confidence": self.confidence,
             "player_present": self.player_present,
         }
+        if self.event_id:
+            payload["event_id"] = self.event_id
+        if self.direction:
+            payload["direction"] = self.direction
+        return payload
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), separators=(",", ":"))
@@ -183,6 +302,8 @@ class VisionEventMessage:
             gesture=_require_non_empty_str(data.get("gesture"), "gesture"),
             confidence=_require_finite_float(data.get("confidence"), "confidence"),
             player_present=_require_bool(data.get("player_present", True), "player_present"),
+            event_id=str(data.get("event_id", "")),
+            direction=str(data.get("direction", "")),
         )
 
     @classmethod

@@ -7,6 +7,7 @@ import unittest
 
 from shared.messages import (
     ControlStateMessage,
+    HandLandmarkFrameMessage,
     MotionBatchMessage,
     MotionSample,
     VisionEventMessage,
@@ -43,6 +44,48 @@ class TestSharedMessages(unittest.TestCase):
         with self.assertRaises(ValueError):
             MotionBatchMessage.from_json('{"device_id":"p1","sequence":-1,"timestamp":1.0,"samples":[]}')
 
+    def test_hand_landmark_frame_roundtrip_and_validation(self) -> None:
+        pts = tuple((0.1 + i * 0.01, 0.2 + i * 0.01, 0.0) for i in range(21))
+        msg = HandLandmarkFrameMessage(
+            device_id="cam-webcam",
+            sequence=5,
+            timestamp=2000.5,
+            source="webcam",
+            hand_present=True,
+            handedness="Right",
+            detector_confidence=0.95,
+            landmarks=pts,
+        )
+        decoded = HandLandmarkFrameMessage.from_json(msg.to_json())
+        self.assertEqual(decoded.device_id, msg.device_id)
+        self.assertEqual(decoded.sequence, msg.sequence)
+        self.assertEqual(decoded.source, "webcam")
+        self.assertTrue(decoded.hand_present)
+        self.assertEqual(len(decoded.landmarks), 21)
+
+        no_hand = HandLandmarkFrameMessage(
+            device_id="cam-webcam",
+            sequence=6,
+            timestamp=2000.6,
+            source="phone-web",
+            hand_present=False,
+            handedness="Unknown",
+            detector_confidence=0.0,
+            landmarks=(),
+        )
+        self.assertEqual(HandLandmarkFrameMessage.from_json(no_hand.to_json()), no_hand)
+
+        # Reject wrong landmark count, NaN/Inf, invalid source, non-empty landmarks when hand_present=False
+        with self.assertRaises(ValueError):
+            HandLandmarkFrameMessage("cam", 1, 1.0, "webcam", True, "Right", 0.9, pts[:20])
+        with self.assertRaises(ValueError):
+            bad_pts = ((math.nan, 0.0, 0.0),) + pts[1:]
+            HandLandmarkFrameMessage("cam", 1, 1.0, "webcam", True, "Right", 0.9, bad_pts)
+        with self.assertRaises(ValueError):
+            HandLandmarkFrameMessage("cam", 1, 1.0, "invalid-src", False)
+        with self.assertRaises(ValueError):
+            HandLandmarkFrameMessage("cam", 1, 1.0, "webcam", False, "Unknown", 0.0, pts)
+
     def test_vision_event_roundtrip_and_validation(self) -> None:
         msg = VisionEventMessage(
             device_id="cam-phone",
@@ -54,6 +97,18 @@ class TestSharedMessages(unittest.TestCase):
         )
         decoded = VisionEventMessage.from_json(msg.to_json())
         self.assertEqual(decoded, msg)
+
+        swirl = VisionEventMessage(
+            device_id="cam-phone",
+            sequence=4,
+            timestamp=2001.0,
+            gesture="SWIRL",
+            confidence=0.88,
+            player_present=True,
+            event_id="swirl-1",
+            direction="CW",
+        )
+        self.assertEqual(VisionEventMessage.from_json(swirl.to_json()), swirl)
 
         with self.assertRaises(ValueError):
             VisionEventMessage("cam", 1, 1.0, "INVALID_GESTURE", 0.9)
