@@ -120,9 +120,9 @@ def run_webcam_stream(config: CameraClientConfig, preview: bool = False) -> int:
     return 0
 
 
-def run_phone_web_bridge(config: CameraClientConfig) -> int:
+def run_phone_web_bridge(config: CameraClientConfig, lan_ip: str | None = None) -> int:
     """Serve Smartphone 2 browser camera page and forward WebSocket landmarks to edge_node."""
-    lan_ip = detect_lan_ip()
+    resolved_ip = lan_ip or detect_lan_ip()
     with VisionUdpSender(config.edge_host, config.edge_port, config.device_id) as sender:
         server = PhoneWebLandmarkServer(
             on_frame=sender.send_landmark_frame,
@@ -134,7 +134,7 @@ def run_phone_web_bridge(config: CameraClientConfig) -> int:
             key_path=config.key_path,
         )
         with server:
-            url = build_pairing_url(lan_ip, server.bound_http_port, server.bound_ws_port, config.use_tls)
+            url = build_pairing_url(resolved_ip, server.bound_http_port, server.bound_ws_port, config.use_tls)
             print(f"Smartphone 2 Camera Web Server listening -> {url}", flush=True)
             print(f"Forwarding landmarks -> UDP {config.edge_host}:{config.edge_port}", flush=True)
             if not config.use_tls:
@@ -165,6 +165,7 @@ def main() -> int:
     parser.add_argument("--edge-port", type=int, default=CameraClientConfig.edge_port)
     parser.add_argument("--http-port", type=int, default=CameraClientConfig.http_port)
     parser.add_argument("--ws-port", type=int, default=CameraClientConfig.ws_port)
+    parser.add_argument("--lan-ip", default=None, help="Explicit LAN IP for Smartphone 2 pairing URL")
     parser.add_argument("--tls", action="store_true")
     parser.add_argument("--cert", type=Path, default=None)
     parser.add_argument("--key", type=Path, default=None)
@@ -190,7 +191,7 @@ def main() -> int:
     if args.source == "webcam":
         return run_webcam_stream(cfg, preview=args.preview)
     if args.source == "phone-web":
-        return run_phone_web_bridge(cfg)
+        return run_phone_web_bridge(cfg, lan_ip=args.lan_ip)
 
     sent = replay_synthetic_landmarks(cfg, csv_path=args.replay, realtime=True, speed=args.speed, seed=args.seed)
     print(f"Streamed {sent} synthetic landmark frames to {cfg.edge_host}:{cfg.edge_port}", flush=True)

@@ -1,6 +1,6 @@
 # Step 7 — Camera / Vision Modality Implementation Plan
 
-**Status:** Proposal only — no camera implementation has started.  
+**Status:** Steps 7.1–7.6 implemented and verified with synthetic data; Step 7.7 (Asphalt Legends live bindings) pending game installation.  
 **Branch:** `feat/step-7-camera-vision` (created from the merged motion milestone on `dev`).  
 **Scope:** Build and validate Smartphone 2 gesture recognition, initially using the laptop webcam as a development camera, then Smartphone 2 over the local Wi-Fi network. Keep the already-working motion/steering path stable and test every phase before proceeding.
 
@@ -216,8 +216,10 @@ Extend `VisionEventMessage` / `ControlStateMessage` with explicit event semantic
 
 ## 8. Current Progress
 
-- Gesture vocabulary proposal: Open Palm / Closed Fist / Thumbs Up / Peace Sign / Swirl.
-- `SWIRL` is defined as a dynamic circular hand trajectory; `SPIN` is reserved for a verified game action.
-- Python 3.13 pip resolver dry run for OpenCV + MediaPipe + WebSockets completed successfully; packages are not installed yet.
-- No camera code/dependencies have been added. Awaiting user confirmation of Step 7.0 design.
-
+- Gesture vocabulary implemented: `NONE`, `OPEN_PALM`, `CLOSED_FIST`, `THUMBS_UP`, `PEACE_SIGN`, and dynamic `SWIRL` (`SPIN` remains reserved until Asphalt Legends bindings are verified).
+- Steps 7.1–7.6 implemented and verified on synthetic data (`54/54` unit/integration/E2E tests passing):
+  - Dependencies installed (`opencv-contrib-python 5.1.0.95`, `mediapipe 1.5.0`, `websockets 17.4`).
+  - `HandLandmarkFrameMessage`, wrist/palm-scale/mirror normalization, and 3D articulated hand simulator built.
+  - Quantized TFLite static gesture MLP (`10.46 KB`, `0.0222 ms`, `1.0000` held-out synthetic macro-F1, `0.0` false activations/min) selected over geometric baseline (`0.9531` macro-F1).
+  - Temporal debouncer, priority `CLOSED_FIST` deactivation, one-shot Nitro/Drift, deterministic `SWIRL` trajectory recognizer, dashboard vision panel, and Smartphone 2 HTTP/WebSocket landmark server implemented.
+- Remaining: Step 7.7 (verify Asphalt Legends keyboard bindings once installed) and live physical webcam / Smartphone 2 HTTPS testing.

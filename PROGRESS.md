@@ -3,7 +3,7 @@
 > Tracks every rebuild step, what is working, what failed or was fixed, and verification results.
 
 ## Current Focus
-**Phase A (Motion & Smooth Steering AI):** Build a clean, modular, thoroughly tested motion-to-steering/longitudinal pipeline using real phyphox data + physics-grounded AI before adding the camera modality and Asphalt Legends live bindings.
+**Phase A (Motion & Smooth Steering AI) + Phase B (Camera / Vision Modality Steps 7.1–7.6):** Motion-to-steering/longitudinal pipeline and synthetic-validated Smartphone 2 / webcam vision pipeline are complete and tested (`54/54` tests passing). Next: Step 7.7 (Asphalt Legends live key verification once installed) and live physical camera testing.
 
 ---
 
@@ -157,5 +157,23 @@
   - **`tests/test_edge_and_destination.py`:** Added assertions for instant start, variable press duration scaling, and mid-press neutral cancellation.
 - **Verification:** `python -m unittest discover -s tests -v` — **32/32 tests passed**.
 
-### Step 7 — Camera Modality & Asphalt Legends Live Integration
-- **Status:** Deferred (ready whenever you want to test live phone streaming on the dashboard, add Smartphone 2 camera gestures, or bind Asphalt Legends)
+### Step 7 — Camera / Vision Modality (Steps 7.1–7.6, Synthetic-Validated)
+- **Status:** Completed & Tested (Steps 7.1–7.6); Step 7.7 (Asphalt Legends live key verification) pending game installation
+- **Branch:** `feat/step-7-camera-vision`
+- **What was done:**
+  - **Proposal Context (`docs/PROPOSAL.md`):** Converted `Smartphone Motion-Controlled Racing Game Proposal.pdf` to Markdown for reference.
+  - **Step 7.1 — Dependencies & Camera Client (`requirements/base.txt`, `camera_device/camera_client/`):** Installed `opencv-contrib-python 5.1.0.95`, `mediapipe 1.5.0`, and `websockets 17.4`; built `camera_config.py`, `acquisition.py` (`WebcamLandmarkSource`, `MediaPipeHandExtractor`, `SyntheticLandmarkSource`, 21-point overlay, CSV save/load), `recorder.py`, and `sender.py` (`--source {webcam,phone-web,synthetic}`, `--smoke-test`, `--lan-ip`).
+  - **Step 7.2 — Landmark Contracts & Normalization (`shared/`, `edge_node/preprocessing/landmarks.py`):** Updated `VALID_GESTURES` (`NONE`, `OPEN_PALM`, `CLOSED_FIST`, `THUMBS_UP`, `PEACE_SIGN`, `SWIRL`), added `HandLandmarkFrameMessage` with strict validation, and implemented wrist-relative, palm-scale-invariant, left/right mirror normalization + geometric feature extraction.
+  - **Step 7.3 — Synthetic Vision Dataset, Baseline & Quantized MLP (`ml/`):** Built 3D articulated hand-landmark simulator (`ml/data_generation/vision_simulator.py`), session-separated dataset builder (`ml/preprocessing/vision_dataset_builder.py`), compact MLP trainer (`ml/training/train_vision_model.py`, 6,341 params), TFLite Float32 & Dynamic-Range Quantized exporter (`ml/optimization/quantize_vision_and_benchmark.py`), and evaluator (`ml/evaluation/evaluate_vision.py`) comparing `GeometricGestureClassifier` vs `TFLiteGestureClassifier`.
+  - **Step 7.4 — Temporal Debouncer & Dynamic `SWIRL` (`edge_node/vision_inference/`, `edge_node/control_state/`, `edge_node/fusion/`):** Built `SwirlTrajectoryRecognizer` (CW/CCW 360° circular trajectory detector rejecting steering sway and partial arcs), `VisionGestureEngine` (4-of-5 debouncing, 2-of-3 priority `CLOSED_FIST` deactivation, release-to-`NONE` re-arming, cooldowns), and `--require-vision` fail-safe in `ControllerStateManager` + `fuse_modalities`.
+  - **Step 7.5 — Edge Integration & Dashboard (`edge_node/`, `destination/`, `run_edgeracer.py`):** Built `VisionUdpReceiver` (`5557`), extended `EdgeTelemetry` and `SteeringDashboardApp` with live vision status, hand presence, gesture probabilities, `NITRO`/`DRIFT`/`SWIRL` badges, frame age, and pairing URL display; added edge-triggered `drift` in `GameControlMapper` (leaving `SWIRL` unbound until Asphalt Legends bindings are verified); integrated `--vision-source` and `--require-vision` into `edge_node.main` and `run_edgeracer.py`.
+  - **Step 7.6 — Smartphone 2 Browser Camera (`camera_device/camera_client/phone_web.py`, `web/index.html`):** Built local HTTP/HTTPS + WebSocket server serving a browser MediaPipe HandLandmarker page (plus Synthetic Test Mode buttons for all 6 gestures) that transmits compact landmark batches over LAN WebSocket to `camera_device` -> UDP `edge_node`.
+- **Issues Found & Fixed During Testing:**
+  - *Issue 1 (Vision Queue Cleared on Device Switch):* `VisionUdpReceiver.ingest_bytes` cleared `self._queue` on `is_session_restart`, dropping queued `OPEN_PALM` frames when a second `device_id` sent immediately after. **Fix:** Reset `_last_sequence` without clearing already-accepted queued frames.
+  - *Issue 2 (Motion Buffer Refill Clobbering Activation):* `ControllerStateManager.step()` reset `mode = CALIBRATING` whenever `has_full_window` was temporarily `False` after a motion sender restart, erasing an `OPEN_PALM` activation that arrived 40 ms earlier. **Fix:** Keep `mode` intact once `is_calibrated=True` and return safe neutral (`reason="buffering_motion"`) until the 100-sample window refills.
+  - *Issue 3 (High-FPS Swirl CPU Spike):* At 4x replay speed (120 fps), `SwirlTrajectoryRecognizer` evaluated every start index with `np.cov`/`eigvalsh`. **Fix:** Added O(N) bounding-box pre-filter and bounded start-index stride -> CPU dropped from `115%` to `7–52%` at 4x speed.
+- **Vision Metrics & Benchmark (Held-Out Synthetic Sessions):**
+  - `GeometricGestureClassifier`: accuracy `0.9542`, macro-F1 `0.9531`, latency `0.3675 ms`, `6.0` false activations/min.
+  - `TFLiteGestureClassifier` (`vision_mlp_v1_quant.tflite`): **`10.46 KB`**, accuracy **`1.0000`**, macro-F1 **`1.0000`**, latency **`0.0222 ms`** (`0.0033 ms` raw invoke), **`0.0`** false activations/min.
+- **Verification:** `python -m unittest discover -s tests -v` — **54/54 tests passed** (plus `run_edgeracer.py --replay ... --vision-source synthetic --dry-run --no-dashboard` E2E smoke test).
+- **Remaining:** Step 7.7 — Verify Asphalt Legends keyboard bindings once installed and test live webcam / Smartphone 2 HTTPS camera capture.

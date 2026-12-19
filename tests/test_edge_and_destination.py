@@ -30,9 +30,7 @@ class TestEdgeAndDestination(unittest.TestCase):
         rng = np.random.default_rng(0)
         noisy = np.concatenate([np.zeros(50), np.ones(50)]) + rng.normal(0, 0.05, 100)
         out = [f.filter(float(v), i * 0.02) for i, v in enumerate(noisy)]
-        # Steady noise reduced
         self.assertLess(float(np.std(out[10:45])), float(np.std(noisy[10:45])))
-        # Tracks step cleanly
         self.assertGreater(float(np.mean(out[-15:])), 0.90)
 
     def test_state_manager_activation_and_stale_safety(self) -> None:
@@ -77,6 +75,11 @@ class TestEdgeAndDestination(unittest.TestCase):
         held2 = mapper.apply(state, is_stale=False, now=0.02)
         self.assertEqual(held2, {"A", "S"})
 
+        # Edge-triggered drift=True fires once and does not spam on sustained True
+        drift_state = ControlStateMessage(2, 1.05, True, steering=0.0, longitudinal=0.0, drift=True)
+        self.assertEqual(mapper.apply(drift_state, is_stale=False, now=0.03), {"S"})
+        self.assertEqual(mapper.apply(drift_state, is_stale=False, now=0.04), set())
+
         # Return to neutral first, then verify instant-start variable press duration at -0.4 steering
         mapper.apply(ControlStateMessage(2, 0.5, True, steering=0.0, longitudinal=0.8), is_stale=False, now=0.5)
         mid_state = ControlStateMessage(3, 1.1, True, steering=-0.4, longitudinal=0.8)
@@ -84,7 +87,6 @@ class TestEdgeAndDestination(unittest.TestCase):
         for k in range(20):
             held_k = mapper.apply(mid_state, is_stale=False, now=1.0 + k * 0.01)
             if k == 0:
-                # Instant start: first tick from neutral presses A immediately
                 self.assertIn("A", held_k)
             self.assertIn("W", held_k)
             self.assertNotIn("D", held_k)
@@ -105,9 +107,9 @@ class TestEdgeAndDestination(unittest.TestCase):
         large_state = ControlStateMessage(5, 1.4, True, steering=-0.60, longitudinal=0.0)
         small_seq = ["A" in small_mapper.apply(small_state, is_stale=False, now=2.0 + k * 0.01) for k in range(10)]
         large_seq = ["A" in large_mapper.apply(large_state, is_stale=False, now=2.0 + k * 0.01) for k in range(10)]
-        self.assertTrue(small_seq[0])  # instant start
-        self.assertGreaterEqual(sum(small_seq), 2)  # >= 20 ms pulse
-        self.assertGreater(sum(large_seq), sum(small_seq))  # longer press for larger angle
+        self.assertTrue(small_seq[0])
+        self.assertGreaterEqual(sum(small_seq), 2)
+        self.assertGreater(sum(large_seq), sum(small_seq))
 
         # Instant cancel on return to neutral mid-press
         self.assertEqual(large_mapper.apply(ControlStateMessage(6, 1.5, True, steering=0.0, longitudinal=0.0), is_stale=False, now=2.11), set())
@@ -140,7 +142,6 @@ class TestEdgeAndDestination(unittest.TestCase):
                 import socket
                 ctrl_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                 try:
-                    # 1. Stream neutral clip over UDP to calibrate
                     for i in range(0, len(neu_samples), 25):
                         iot_tx.send_samples(neu_samples[i : i + 25])
                         time.sleep(0.002)
@@ -175,7 +176,6 @@ class TestEdgeAndDestination(unittest.TestCase):
                     self.assertEqual(run_clip_through_pipeline("left_pull_"), {"A", "S"})
                     self.assertEqual(run_clip_through_pipeline("right_pull_"), {"D", "S"})
 
-                    # Verify stale timeout releases all keys
                     time.sleep(0.35)
                     latest, is_stale = dest_rx.current_state()
                     self.assertTrue(is_stale)

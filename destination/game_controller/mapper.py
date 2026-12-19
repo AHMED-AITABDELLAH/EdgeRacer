@@ -30,6 +30,7 @@ class GameControlMapper:
     - Crossing out of neutral starts the key press on the very first tick (0 ms wait).
     - Press duration scales smoothly with steering angle (20 ms tap -> 60 ms hold -> solid hold).
     - Returning to neutral or reversing direction cancels the active press immediately.
+    - Nitro and Drift are edge-triggered so sustained True flags cannot spam keys.
     """
 
     def __init__(
@@ -42,6 +43,7 @@ class GameControlMapper:
         self.bindings = dict(bindings or DEFAULT_KEY_BINDINGS)
         self.config = config or MapperConfig()
         self._prev_nitro = False
+        self._prev_drift = False
         self._prev_steer_sign = 0
         self._cycle_start_t: float | None = None
 
@@ -73,7 +75,6 @@ class GameControlMapper:
             self._cycle_start_t = now
             return key
 
-        # Instant start from neutral and instant reset on direction reversal
         if sign != self._prev_steer_sign or self._cycle_start_t is None or now < self._cycle_start_t:
             self._prev_steer_sign = sign
             self._cycle_start_t = now
@@ -97,6 +98,7 @@ class GameControlMapper:
         if is_stale or state is None or not state.controller_active:
             self.backend.release_all()
             self._prev_nitro = False
+            self._prev_drift = False
             self._reset_steering_state()
             return set()
 
@@ -109,13 +111,14 @@ class GameControlMapper:
         if long_key is not None:
             desired.add(long_key)
 
-        # Momentary edge-triggered Nitro (prevents sustained gesture from spamming)
+        # Momentary edge-triggered Nitro & Drift (prevents sustained gesture from spamming)
         if state.nitro and not self._prev_nitro:
             desired.add(self.bindings["nitro"])
         self._prev_nitro = state.nitro
 
-        if state.drift:
+        if state.drift and not self._prev_drift:
             desired.add(self.bindings["drift"])
+        self._prev_drift = state.drift
 
         self.backend.set_held(desired)
         return desired
@@ -123,4 +126,5 @@ class GameControlMapper:
     def release_all(self) -> None:
         self.backend.release_all()
         self._prev_nitro = False
+        self._prev_drift = False
         self._reset_steering_state()

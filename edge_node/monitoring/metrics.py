@@ -7,7 +7,9 @@ import ctypes.wintypes
 import json
 import sys
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
+
+from shared.config import STATIC_GESTURES
 
 
 class _PROCESS_MEMORY_COUNTERS(ctypes.Structure):
@@ -62,6 +64,10 @@ class ResourceMonitor:
         return round(cpu_pct, 1), round(mem_mb, 1)
 
 
+def _default_vision_probs() -> dict[str, float]:
+    return {g: 0.0 for g in STATIC_GESTURES}
+
+
 @dataclass
 class EdgeTelemetry:
     loop_hz: float = 0.0
@@ -76,10 +82,25 @@ class EdgeTelemetry:
     gyro: tuple[float, float, float] = (0.0, 0.0, 0.0)
     accel: tuple[float, float, float] = (0.0, 0.0, 0.0)
     timestamp: float = 0.0
+    # Step 7 vision telemetry
+    vision_status: str = "waiting"
+    vision_source: str = "none"
+    hand_present: bool = False
+    vision_gesture: str = "NONE"
+    vision_confidence: float = 0.0
+    vision_probs: dict[str, float] = field(default_factory=_default_vision_probs)
+    nitro_active: bool = False
+    drift_active: bool = False
+    swirl_count: int = 0
+    last_swirl_dir: str = ""
+    vision_age_ms: float = 0.0
+    vision_packets_rx: int = 0
+    vision_packets_drop: int = 0
 
     def format_line(self) -> str:
         return (
             f"[{self.mode:17s}] steer={self.steering:+.3f} long={self.longitudinal:+.3f} "
+            f"| vis={self.vision_status}:{self.vision_gesture}({self.vision_confidence:.2f}) "
             f"| inf={self.inference_ms:.3f}ms loop={self.loop_hz:.1f}Hz "
             f"| rx={self.packets_received} drop={self.packets_rejected} "
             f"| cpu={self.cpu_percent:.1f}% ram={self.memory_mb:.1f}MB"
@@ -96,6 +117,12 @@ class EdgeTelemetry:
             raise ValueError(f"Invalid telemetry JSON: {exc}") from exc
         if not isinstance(data, dict):
             raise ValueError("Telemetry payload must be a JSON object")
+        raw_probs = data.get("vision_probs")
+        probs = _default_vision_probs()
+        if isinstance(raw_probs, dict):
+            for g in STATIC_GESTURES:
+                if g in raw_probs:
+                    probs[g] = float(raw_probs[g])
         return cls(
             loop_hz=float(data.get("loop_hz", 0.0)),
             inference_ms=float(data.get("inference_ms", 0.0)),
@@ -109,4 +136,17 @@ class EdgeTelemetry:
             gyro=tuple(float(v) for v in data.get("gyro", (0.0, 0.0, 0.0))),
             accel=tuple(float(v) for v in data.get("accel", (0.0, 0.0, 0.0))),
             timestamp=float(data.get("timestamp", 0.0)),
+            vision_status=str(data.get("vision_status", "waiting")),
+            vision_source=str(data.get("vision_source", "none")),
+            hand_present=bool(data.get("hand_present", False)),
+            vision_gesture=str(data.get("vision_gesture", "NONE")),
+            vision_confidence=float(data.get("vision_confidence", 0.0)),
+            vision_probs=probs,
+            nitro_active=bool(data.get("nitro_active", False)),
+            drift_active=bool(data.get("drift_active", False)),
+            swirl_count=int(data.get("swirl_count", 0)),
+            last_swirl_dir=str(data.get("last_swirl_dir", "")),
+            vision_age_ms=float(data.get("vision_age_ms", 0.0)),
+            vision_packets_rx=int(data.get("vision_packets_rx", 0)),
+            vision_packets_drop=int(data.get("vision_packets_drop", 0)),
         )

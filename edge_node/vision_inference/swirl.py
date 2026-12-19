@@ -97,21 +97,28 @@ class SwirlTrajectoryRecognizer:
 
         pts_list = list(self._points)
         n = len(pts_list)
+        arr_all = np.asarray(pts_list, dtype=np.float64)
         best_event: SwirlEvent | None = None
+        stride = max(1, (n - self.config.min_samples) // 18)
 
-        for start_idx in range(0, n - self.config.min_samples + 1):
-            sub = pts_list[start_idx:]
-            dur = sub[-1][0] - sub[0][0]
+        for start_idx in range(0, n - self.config.min_samples + 1, stride):
+            dur = float(arr_all[-1, 0] - arr_all[start_idx, 0])
             if dur < self.config.min_duration_s:
                 break
             if dur > self.config.max_window_s:
                 continue
 
-            arr = np.asarray(sub, dtype=np.float64)
+            arr = arr_all[start_idx:]
             med_scale = float(np.median(arr[:, 3]))
             if med_scale < 1e-5:
                 continue
             xy = arr[:, 1:3] / med_scale
+            # Fast O(N) bounding-box reject before covariance/angle math
+            span_x = float(np.max(xy[:, 0]) - np.min(xy[:, 0]))
+            span_y = float(np.max(xy[:, 1]) - np.min(xy[:, 1]))
+            if min(span_x, span_y) < 1.2 * self.config.min_radius_scales:
+                continue
+
             centroid = np.mean(xy, axis=0)
             rel = xy - centroid
             radii = np.linalg.norm(rel, axis=1)
@@ -169,8 +176,8 @@ class SwirlTrajectoryRecognizer:
                     gesture="SWIRL",
                     direction=direction,
                     confidence=round(conf, 4),
-                    start_timestamp=float(sub[0][0]),
-                    end_timestamp=float(sub[-1][0]),
+                    start_timestamp=float(arr[0, 0]),
+                    end_timestamp=float(arr[-1, 0]),
                     event_id="",
                 )
 

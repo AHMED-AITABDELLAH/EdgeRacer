@@ -55,12 +55,22 @@ class TestStep6Monitoring(unittest.TestCase):
             gyro=(0.01, -0.02, 0.35),
             accel=(9.1, -2.3, 0.4),
             timestamp=1234.5,
+            vision_status="active",
+            vision_source="synthetic",
+            hand_present=True,
+            vision_gesture="SWIRL",
+            vision_confidence=0.91,
+            swirl_count=2,
+            last_swirl_dir="CW",
         )
         decoded = EdgeTelemetry.from_json(tel.to_json())
         self.assertEqual(decoded.mode, "active")
         self.assertAlmostEqual(decoded.steering, -0.45)
         self.assertAlmostEqual(decoded.longitudinal, 0.72)
         self.assertEqual(decoded.gyro, (0.01, -0.02, 0.35))
+        self.assertEqual(decoded.vision_status, "active")
+        self.assertEqual(decoded.vision_gesture, "SWIRL")
+        self.assertEqual(decoded.swirl_count, 2)
         with self.assertRaises(ValueError):
             EdgeTelemetry.from_json(b"{bad json")
 
@@ -92,11 +102,12 @@ class TestStep6Monitoring(unittest.TestCase):
         self.assertAlmostEqual(wheel_angle_deg(1.5), 135.0)
 
         rx = TelemetryUdpListener("127.0.0.1", 0)
-        app = SteeringDashboardApp(rx)
+        app = SteeringDashboardApp(rx, pairing_url="http://192.168.1.10:8443/?ws=ws://192.168.1.10:8765")
         try:
             app.root.withdraw()
-            app._draw(EdgeTelemetry(mode="active", steering=-0.65, longitudinal=0.8))
-            app._draw(EdgeTelemetry(mode="active", steering=0.45, longitudinal=-0.9))
+            self.assertIn("192.168.1.10:8443", app.pairing_var.get())
+            app._draw(EdgeTelemetry(mode="active", steering=-0.65, longitudinal=0.8, vision_status="active", hand_present=True, vision_gesture="OPEN_PALM", vision_confidence=0.95))
+            app._draw(EdgeTelemetry(mode="active", steering=0.45, longitudinal=-0.9, vision_status="active", hand_present=True, vision_gesture="SWIRL", swirl_count=1, last_swirl_dir="CW", nitro_active=True))
             app.root.update_idletasks()
         finally:
             app._on_close()
@@ -113,6 +124,7 @@ class TestStep6Monitoring(unittest.TestCase):
 
     def test_edge_node_streams_live_telemetry_to_monitor_port(self) -> None:
         edge_port = _free_udp_port()
+        vis_port = _free_udp_port()
         dest_port = _free_udp_port()
         mon_port = _free_udp_port()
 
@@ -125,6 +137,8 @@ class TestStep6Monitoring(unittest.TestCase):
                 "edge_node.main",
                 "--listen-port",
                 str(edge_port),
+                "--vision-port",
+                str(vis_port),
                 "--dest-port",
                 str(dest_port),
                 "--monitor-port",

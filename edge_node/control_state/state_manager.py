@@ -60,9 +60,15 @@ class ControllerStateManager:
                 self.mode = ControllerMode.EMERGENCY_NEUTRAL
             return ControlStateMessage.neutral(self._sequence, timestamp, reason="stale_motion")
 
-        if not is_calibrated or not has_full_window:
+        if not is_calibrated:
             self.mode = ControllerMode.CALIBRATING
             return ControlStateMessage.neutral(self._sequence, timestamp, reason="calibrating")
+
+        if not has_full_window:
+            if self.require_vision and vision_stale and self.mode == ControllerMode.ACTIVE:
+                self.mode = ControllerMode.EMERGENCY_NEUTRAL
+            reason = "calibrating" if self.mode == ControllerMode.CALIBRATING else "buffering_motion"
+            return ControlStateMessage.neutral(self._sequence, timestamp, reason=reason)
 
         if self.require_vision and vision_stale:
             if self.mode == ControllerMode.ACTIVE:

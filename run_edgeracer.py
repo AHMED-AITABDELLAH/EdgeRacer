@@ -1,4 +1,4 @@
-"""Convenience launcher for the full EdgeRacer motion-control stack."""
+"""Convenience launcher for the full EdgeRacer motion + optional vision control stack."""
 
 from __future__ import annotations
 
@@ -10,8 +10,9 @@ import threading
 import time
 from pathlib import Path
 
+from camera_device.camera_client.phone_web import build_pairing_url
 from iot_device.sensor_client.phyphox_setup import detect_lan_ip, get_phyphox_address
-from shared.config import DEFAULT_MQTT_PORT, PROJECT_ROOT
+from shared.config import DEFAULT_CAMERA_HTTP_PORT, DEFAULT_CAMERA_WS_PORT, DEFAULT_MQTT_PORT, PROJECT_ROOT
 
 DEFAULT_MOSQUITTO_EXE = Path(r"C:\Program Files\mosquitto\mosquitto.exe")
 MOSQUITTO_CONF = PROJECT_ROOT / "iot_device" / "sensor_client" / "mosquitto.conf"
@@ -54,10 +55,20 @@ def build_commands(args: argparse.Namespace, lan_ip: str) -> list[tuple[str, lis
         dest_cmd.append("--arrows")
     cmds.append(("dest", dest_cmd))
 
-    cmds.append(("edge", [py, "-m", "edge_node.main"]))
+    edge_cmd = [py, "-m", "edge_node.main"]
+    if getattr(args, "require_vision", False):
+        edge_cmd.append("--require-vision")
+    cmds.append(("edge", edge_cmd))
+
+    vision_source = getattr(args, "vision_source", "none")
+    http_port = getattr(args, "camera_http_port", DEFAULT_CAMERA_HTTP_PORT)
+    ws_port = getattr(args, "camera_ws_port", DEFAULT_CAMERA_WS_PORT)
 
     if not args.no_dashboard:
-        cmds.append(("dash", [py, "-m", "edge_node.monitoring.dashboard"]))
+        dash_cmd = [py, "-m", "edge_node.monitoring.dashboard"]
+        if vision_source == "phone-web":
+            dash_cmd.extend(["--pairing-url", build_pairing_url(lan_ip, http_port, ws_port)])
+        cmds.append(("dash", dash_cmd))
 
     if args.replay is not None:
         iot_cmd = [
@@ -80,6 +91,21 @@ def build_commands(args: argparse.Namespace, lan_ip: str) -> list[tuple[str, lis
             str(args.mqtt_port),
         ]
     cmds.append(("iot", iot_cmd))
+
+    if vision_source and vision_source != "none":
+        cam_cmd = [py, "-m", "camera_device.camera_client.sender", "--source", vision_source]
+        if vision_source == "webcam":
+            cam_cmd.extend(["--camera-index", str(getattr(args, "camera_index", 0))])
+            if getattr(args, "camera_preview", False):
+                cam_cmd.append("--preview")
+        elif vision_source == "phone-web":
+            cam_cmd.extend(["--lan-ip", lan_ip, "--http-port", str(http_port), "--ws-port", str(ws_port)])
+        elif vision_source == "synthetic":
+            cam_cmd.extend(["--speed", str(args.speed)])
+            if getattr(args, "vision_replay", None) is not None:
+                cam_cmd.extend(["--replay", str(args.vision_replay)])
+        cmds.append(("cam", cam_cmd))
+
     return cmds
 
 
@@ -93,6 +119,13 @@ def main() -> int:
     parser.add_argument("--no-mosquitto", action="store_true", help="Do not auto-start Mosquitto")
     parser.add_argument("--replay", type=Path, help="Replay a recorded phyphox CSV instead of live MQTT")
     parser.add_argument("--speed", type=float, default=1.0, help="Replay speed multiplier (default: 1.0)")
+    parser.add_argument("--vision-source", choices=("none", "synthetic", "webcam", "phone-web"), default="none")
+    parser.add_argument("--vision-replay", type=Path, default=None, help="Optional landmark CSV for synthetic vision")
+    parser.add_argument("--require-vision", action="store_true", help="Require active vision & OPEN_PALM activation")
+    parser.add_argument("--camera-index", type=int, default=0)
+    parser.add_argument("--camera-preview", action="store_true")
+    parser.add_argument("--camera-http-port", type=int, default=DEFAULT_CAMERA_HTTP_PORT)
+    parser.add_argument("--camera-ws-port", type=int, default=DEFAULT_CAMERA_WS_PORT)
     args = parser.parse_args()
 
     lan_ip = args.mqtt_host or detect_lan_ip()
@@ -133,8 +166,7 @@ def main() -> int:
         dest_ready = threading.Event()
 
         for tag, cmd in build_commands(args, lan_ip):
-            if tag == "iot":
-                # Wait for edge_node (TensorFlow cold start) and destination before streaming
+            if tag in ("iot", "cam"):
                 dest_ready.wait(timeout=10.0)
                 edge_ready.wait(timeout=25.0)
 

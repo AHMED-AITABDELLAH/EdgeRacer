@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import unittest
 import urllib.request
 
@@ -26,6 +27,9 @@ class TestPhoneWebCamera(unittest.TestCase):
                 html = resp.read().decode("utf-8")
                 self.assertIn("EdgeRacer", html)
                 self.assertIn("getUserMedia", html)
+                self.assertIn("sendSyntheticSwirl", html)
+                self.assertIn("hand_landmarks_batch", html)
+                self.assertNotIn("toDataURL", html)
             with urllib.request.urlopen(f"http://127.0.0.1:{srv.bound_http_port}/health", timeout=3.0) as resp:
                 health = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(health["status"], "ok")
@@ -72,6 +76,8 @@ class TestPhoneWebCamera(unittest.TestCase):
             self.assertEqual(stats["frames_rejected"], 1)
             self.assertEqual(len(received), 5)
             self.assertEqual(received[-1].device_id, "phone-web-restarted")
+            time.sleep(0.12)
+            self.assertGreaterEqual(srv.stats["frame_age_s"], 0.10)
 
 
 if __name__ == "__main__":
