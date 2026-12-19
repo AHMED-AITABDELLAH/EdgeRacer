@@ -22,8 +22,10 @@ class ControllerStateManager:
         self,
         auto_activate: bool = True,
         stale_timeout_s: float = STALE_MOTION_TIMEOUT_S,
+        require_vision: bool = False,
     ) -> None:
-        self.auto_activate = auto_activate
+        self.require_vision = require_vision
+        self.auto_activate = False if require_vision else auto_activate
         self.stale_timeout_s = stale_timeout_s
         self.mode = ControllerMode.CALIBRATING
         self._sequence = 0
@@ -34,10 +36,10 @@ class ControllerStateManager:
     def on_gesture(self, gesture: str, confidence: float = 1.0, min_confidence: float = 0.7) -> None:
         if confidence < min_confidence:
             return
-        if gesture == "OPEN_PALM" and self.mode in (ControllerMode.INACTIVE, ControllerMode.EMERGENCY_NEUTRAL):
-            self.mode = ControllerMode.ACTIVE
-        elif gesture == "CLOSED_FIST":
+        if gesture == "CLOSED_FIST":
             self.mode = ControllerMode.INACTIVE
+        elif gesture == "OPEN_PALM" and self.mode in (ControllerMode.INACTIVE, ControllerMode.EMERGENCY_NEUTRAL):
+            self.mode = ControllerMode.ACTIVE
 
     def step(
         self,
@@ -49,6 +51,7 @@ class ControllerStateManager:
         longitudinal: float = 0.0,
         nitro: bool = False,
         drift: bool = False,
+        vision_stale: bool = False,
     ) -> ControlStateMessage:
         self._sequence += 1
 
@@ -60,6 +63,11 @@ class ControllerStateManager:
         if not is_calibrated or not has_full_window:
             self.mode = ControllerMode.CALIBRATING
             return ControlStateMessage.neutral(self._sequence, timestamp, reason="calibrating")
+
+        if self.require_vision and vision_stale:
+            if self.mode == ControllerMode.ACTIVE:
+                self.mode = ControllerMode.EMERGENCY_NEUTRAL
+            return ControlStateMessage.neutral(self._sequence, timestamp, reason="stale_vision")
 
         if self.mode == ControllerMode.CALIBRATING:
             self.on_calibration_complete()

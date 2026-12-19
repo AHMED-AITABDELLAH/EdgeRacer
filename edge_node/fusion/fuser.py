@@ -16,14 +16,23 @@ def fuse_modalities(
     steering: float,
     longitudinal: float,
     vision: VisionState | None = None,
+    vision_stale: bool = False,
 ) -> ControlStateMessage:
     nitro = False
     drift = False
     if vision is not None:
-        state_manager.on_gesture(vision.gesture, vision.confidence)
-        if vision.confidence >= 0.7:
-            nitro = vision.gesture == "THUMBS_UP"
-            drift = vision.gesture == "DRIFT_POSE"
+        if vision.use_edge_events:
+            if vision.deactivate_event:
+                state_manager.on_gesture("CLOSED_FIST", 1.0)
+            elif vision.activate_event:
+                state_manager.on_gesture("OPEN_PALM", 1.0)
+            nitro = vision.nitro_event
+            drift = vision.drift_event
+        else:
+            state_manager.on_gesture(vision.gesture, vision.confidence)
+            if vision.confidence >= 0.7:
+                nitro = vision.gesture == "THUMBS_UP"
+                drift = vision.gesture == "PEACE_SIGN"
 
     return state_manager.step(
         timestamp=timestamp,
@@ -34,4 +43,5 @@ def fuse_modalities(
         longitudinal=longitudinal,
         nitro=nitro,
         drift=drift,
+        vision_stale=vision_stale,
     )
