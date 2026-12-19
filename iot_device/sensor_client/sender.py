@@ -54,6 +54,7 @@ def replay_csv(
     config: SensorClientConfig,
     realtime: bool = True,
     speed: float = 1.0,
+    loop: bool = False,
 ) -> int:
     """Replay a recorded phyphox CSV to edge_node as MotionBatchMessage packets."""
     samples = load_phyphox_csv(csv_path, sample_rate_hz=config.sample_rate_hz)
@@ -63,12 +64,18 @@ def replay_csv(
     batch_dt = config.batch_samples / float(config.sample_rate_hz)
     sent_batches = 0
     with MotionUdpSender(config.edge_host, config.edge_port, config.device_id) as sender:
-        for idx in range(0, len(samples), config.batch_samples):
-            batch = samples[idx : idx + config.batch_samples]
-            sender.send_samples(batch)
-            sent_batches += 1
-            if realtime and speed > 0:
-                time.sleep(batch_dt / speed)
+        try:
+            while True:
+                for idx in range(0, len(samples), config.batch_samples):
+                    batch = samples[idx : idx + config.batch_samples]
+                    sender.send_samples(batch)
+                    sent_batches += 1
+                    if realtime and speed > 0:
+                        time.sleep(batch_dt / speed)
+                if not loop:
+                    break
+        except KeyboardInterrupt:
+            pass
     return sent_batches
 
 
@@ -119,6 +126,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--replay", type=Path, help="Replay a phyphox CSV instead of live MQTT")
     parser.add_argument("--speed", type=float, default=1.0, help="Replay speed multiplier (default: 1.0)")
+    parser.add_argument("--loop", action="store_true", help="Loop CSV replay continuously until stopped")
     parser.add_argument("--mqtt-host", default=SensorClientConfig.mqtt_host)
     parser.add_argument("--mqtt-port", type=int, default=SensorClientConfig.mqtt_port)
     parser.add_argument("--edge-host", default=SensorClientConfig.edge_host)
@@ -132,7 +140,7 @@ def main() -> int:
         edge_port=args.edge_port,
     )
     if args.replay is not None:
-        batches = replay_csv(args.replay, cfg, realtime=True, speed=args.speed)
+        batches = replay_csv(args.replay, cfg, realtime=True, speed=args.speed, loop=args.loop)
         print(f"Replayed {batches} batches from {args.replay}")
         return 0
     return bridge_mqtt_to_edge(cfg)

@@ -212,6 +212,23 @@ class TestVisionTemporal(unittest.TestCase):
         self.assertEqual(stale_ctrl.reason, "stale_vision")
         self.assertEqual(sm.mode, ControllerMode.EMERGENCY_NEUTRAL)
 
+    def test_open_palm_during_calibration_activates_once_calibrated(self) -> None:
+        sm = ControllerStateManager(require_vision=True)
+        self.assertEqual(sm.mode, ControllerMode.CALIBRATING)
+        # OPEN_PALM arrives while motion is still calibrating
+        c1 = fuse_modalities(
+            sm, 1.0, 0.01, False, False, 0.0, 0.0,
+            vision=VisionState(gesture="OPEN_PALM", confidence=0.95, activate_event=True, use_edge_events=True),
+        )
+        self.assertFalse(c1.controller_active)
+        self.assertEqual(c1.reason, "calibrating")
+        # Once calibration completes, pending activation transitions cleanly to ACTIVE
+        sm.on_calibration_complete()
+        self.assertEqual(sm.mode, ControllerMode.ACTIVE)
+        c2 = sm.step(1.1, 0.01, True, True, steering=-0.3, longitudinal=0.4)
+        self.assertTrue(c2.controller_active)
+        self.assertAlmostEqual(c2.steering, -0.3)
+
 
 if __name__ == "__main__":
     unittest.main()

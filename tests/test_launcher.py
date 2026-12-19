@@ -68,6 +68,7 @@ class TestLauncher(unittest.TestCase):
             no_mosquitto=True,
             replay=None,
             speed=1.0,
+            loop=True,
             vision_source="phone-web",
             vision_replay=None,
             require_vision=True,
@@ -80,6 +81,28 @@ class TestLauncher(unittest.TestCase):
         self.assertIn("--pairing-url", pcmds["dash"])
         self.assertIn("--lan-ip", pcmds["cam"])
         self.assertIn("192.168.1.10", pcmds["cam"])
+
+        loop_args = argparse.Namespace(
+            mqtt_host=None,
+            mqtt_port=1883,
+            arrows=False,
+            dry_run=True,
+            no_dashboard=False,
+            no_mosquitto=True,
+            replay=Path("clip.csv"),
+            speed=1.0,
+            loop=True,
+            vision_source="synthetic",
+            vision_replay=None,
+            require_vision=True,
+            camera_index=0,
+            camera_preview=False,
+            camera_http_port=8443,
+            camera_ws_port=8765,
+        )
+        lcmds = dict(run_edgeracer.build_commands(loop_args, "192.168.1.10"))
+        self.assertIn("--loop", lcmds["iot"])
+        self.assertIn("--loop", lcmds["cam"])
 
     def test_launcher_replay_dry_run_smoke(self) -> None:
         clip = next((PROJECT_ROOT / "ml" / "datasets" / "raw" / "real").glob("neutral_*.csv"))

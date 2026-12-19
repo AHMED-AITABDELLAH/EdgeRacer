@@ -69,28 +69,37 @@ def replay_synthetic_landmarks(
     realtime: bool = True,
     speed: float = 1.0,
     seed: int = 100,
+    loop: bool = False,
 ) -> int:
     """Stream synthetic or CSV-recorded HandLandmarkFrameMessage frames to edge_node."""
     source = SyntheticLandmarkSource(csv_path=csv_path, seed=seed, fps=config.target_fps)
     dt = 1.0 / max(1.0, config.target_fps)
     sent = 0
+    seq = 0
     with VisionUdpSender(config.edge_host, config.edge_port, config.device_id) as sender:
-        for frame, _label in source.iter_frames():
-            # Refresh timestamp to current wall clock for live edge freshness checks
-            live_frame = HandLandmarkFrameMessage(
-                device_id=frame.device_id,
-                sequence=frame.sequence,
-                timestamp=time.time(),
-                source=frame.source,
-                hand_present=frame.hand_present,
-                handedness=frame.handedness,
-                detector_confidence=frame.detector_confidence,
-                landmarks=frame.landmarks,
-            )
-            sender.send_landmark_frame(live_frame)
-            sent += 1
-            if realtime and speed > 0:
-                time.sleep(dt / speed)
+        try:
+            while True:
+                for frame, _label in source.iter_frames():
+                    seq += 1
+                    # Refresh timestamp to current wall clock for live edge freshness checks
+                    live_frame = HandLandmarkFrameMessage(
+                        device_id=frame.device_id,
+                        sequence=seq,
+                        timestamp=time.time(),
+                        source=frame.source,
+                        hand_present=frame.hand_present,
+                        handedness=frame.handedness,
+                        detector_confidence=frame.detector_confidence,
+                        landmarks=frame.landmarks,
+                    )
+                    sender.send_landmark_frame(live_frame)
+                    sent += 1
+                    if realtime and speed > 0:
+                        time.sleep(dt / speed)
+                if not loop:
+                    break
+        except KeyboardInterrupt:
+            pass
     return sent
 
 
@@ -159,6 +168,7 @@ def main() -> int:
     parser.add_argument("--smoke-test", action="store_true", help="Verify vision dependencies and exit")
     parser.add_argument("--replay", type=Path, help="Replay a recorded landmark CSV in synthetic mode")
     parser.add_argument("--speed", type=float, default=1.0)
+    parser.add_argument("--loop", action="store_true", help="Loop synthetic landmark stream continuously")
     parser.add_argument("--fps", type=float, default=30.0)
     parser.add_argument("--seed", type=int, default=100)
     parser.add_argument("--edge-host", default=CameraClientConfig.edge_host)
@@ -193,7 +203,14 @@ def main() -> int:
     if args.source == "phone-web":
         return run_phone_web_bridge(cfg, lan_ip=args.lan_ip)
 
-    sent = replay_synthetic_landmarks(cfg, csv_path=args.replay, realtime=True, speed=args.speed, seed=args.seed)
+    sent = replay_synthetic_landmarks(
+        cfg,
+        csv_path=args.replay,
+        realtime=True,
+        speed=args.speed,
+        seed=args.seed,
+        loop=args.loop,
+    )
     print(f"Streamed {sent} synthetic landmark frames to {cfg.edge_host}:{cfg.edge_port}", flush=True)
     return 0
 

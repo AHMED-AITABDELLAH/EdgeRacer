@@ -80,6 +80,8 @@ def build_commands(args: argparse.Namespace, lan_ip: str) -> list[tuple[str, lis
             "--speed",
             str(args.speed),
         ]
+        if getattr(args, "loop", False):
+            iot_cmd.append("--loop")
     else:
         iot_cmd = [
             py,
@@ -102,6 +104,8 @@ def build_commands(args: argparse.Namespace, lan_ip: str) -> list[tuple[str, lis
             cam_cmd.extend(["--lan-ip", lan_ip, "--http-port", str(http_port), "--ws-port", str(ws_port)])
         elif vision_source == "synthetic":
             cam_cmd.extend(["--speed", str(args.speed)])
+            if getattr(args, "loop", False):
+                cam_cmd.append("--loop")
             if getattr(args, "vision_replay", None) is not None:
                 cam_cmd.extend(["--replay", str(args.vision_replay)])
         cmds.append(("cam", cam_cmd))
@@ -119,6 +123,7 @@ def main() -> int:
     parser.add_argument("--no-mosquitto", action="store_true", help="Do not auto-start Mosquitto")
     parser.add_argument("--replay", type=Path, help="Replay a recorded phyphox CSV instead of live MQTT")
     parser.add_argument("--speed", type=float, default=1.0, help="Replay speed multiplier (default: 1.0)")
+    parser.add_argument("--loop", action="store_true", help="Loop replay streams continuously until dashboard/Ctrl+C")
     parser.add_argument("--vision-source", choices=("none", "synthetic", "webcam", "phone-web"), default="none")
     parser.add_argument("--vision-replay", type=Path, default=None, help="Optional landmark CSV for synthetic vision")
     parser.add_argument("--require-vision", action="store_true", help="Require active vision & OPEN_PALM activation")

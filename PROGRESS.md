@@ -3,7 +3,7 @@
 > Tracks every rebuild step, what is working, what failed or was fixed, and verification results.
 
 ## Current Focus
-**Phase A (Motion & Smooth Steering AI) + Phase B (Camera / Vision Modality Steps 7.1–7.6):** Motion-to-steering/longitudinal pipeline and synthetic-validated Smartphone 2 / webcam vision pipeline are complete and tested (`54/54` tests passing). Next: Step 7.7 (Asphalt Legends live key verification once installed) and live physical camera testing.
+**Phase A (Motion & Smooth Steering AI) + Phase B (Camera / Vision Modality Steps 7.1–7.6):** Motion-to-steering/longitudinal pipeline and synthetic-validated Smartphone 2 / webcam vision pipeline are complete and tested (`55/55` tests passing). Next: Step 7.7 (Asphalt Legends live key verification once installed) and live physical camera testing.
 
 ---
 
@@ -175,5 +175,5 @@
 - **Vision Metrics & Benchmark (Held-Out Synthetic Sessions):**
   - `GeometricGestureClassifier`: accuracy `0.9542`, macro-F1 `0.9531`, latency `0.3675 ms`, `6.0` false activations/min.
   - `TFLiteGestureClassifier` (`vision_mlp_v1_quant.tflite`): **`10.46 KB`**, accuracy **`1.0000`**, macro-F1 **`1.0000`**, latency **`0.0222 ms`** (`0.0033 ms` raw invoke), **`0.0`** false activations/min.
-- **Verification:** `python -m unittest discover -s tests -v` — **54/54 tests passed** (plus `run_edgeracer.py --replay ... --vision-source synthetic --dry-run --no-dashboard` E2E smoke test).
+- **Verification:** `python -m unittest discover -s tests -v` — **55/55 tests passed** (plus `run_edgeracer.py --replay ... --vision-source synthetic --dry-run --no-dashboard` E2E smoke test).
 - **Remaining:** Step 7.7 — Verify Asphalt Legends keyboard bindings once installed and test live webcam / Smartphone 2 HTTPS camera capture.

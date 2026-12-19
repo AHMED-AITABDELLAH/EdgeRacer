@@ -29,17 +29,26 @@ class ControllerStateManager:
         self.stale_timeout_s = stale_timeout_s
         self.mode = ControllerMode.CALIBRATING
         self._sequence = 0
+        self._pending_vision_activation = False
 
     def on_calibration_complete(self) -> None:
-        self.mode = ControllerMode.ACTIVE if self.auto_activate else ControllerMode.INACTIVE
+        if self.auto_activate or self._pending_vision_activation:
+            self.mode = ControllerMode.ACTIVE
+        else:
+            self.mode = ControllerMode.INACTIVE
+        self._pending_vision_activation = False
 
     def on_gesture(self, gesture: str, confidence: float = 1.0, min_confidence: float = 0.7) -> None:
         if confidence < min_confidence:
             return
         if gesture == "CLOSED_FIST":
+            self._pending_vision_activation = False
             self.mode = ControllerMode.INACTIVE
-        elif gesture == "OPEN_PALM" and self.mode in (ControllerMode.INACTIVE, ControllerMode.EMERGENCY_NEUTRAL):
-            self.mode = ControllerMode.ACTIVE
+        elif gesture == "OPEN_PALM":
+            if self.mode == ControllerMode.CALIBRATING:
+                self._pending_vision_activation = True
+            elif self.mode in (ControllerMode.INACTIVE, ControllerMode.EMERGENCY_NEUTRAL):
+                self.mode = ControllerMode.ACTIVE
 
     def step(
         self,
@@ -56,6 +65,7 @@ class ControllerStateManager:
         self._sequence += 1
 
         if motion_age_s > self.stale_timeout_s:
+            self._pending_vision_activation = False
             if self.mode == ControllerMode.ACTIVE:
                 self.mode = ControllerMode.EMERGENCY_NEUTRAL
             return ControlStateMessage.neutral(self._sequence, timestamp, reason="stale_motion")
@@ -65,12 +75,15 @@ class ControllerStateManager:
             return ControlStateMessage.neutral(self._sequence, timestamp, reason="calibrating")
 
         if not has_full_window:
-            if self.require_vision and vision_stale and self.mode == ControllerMode.ACTIVE:
-                self.mode = ControllerMode.EMERGENCY_NEUTRAL
+            if self.require_vision and vision_stale:
+                self._pending_vision_activation = False
+                if self.mode == ControllerMode.ACTIVE:
+                    self.mode = ControllerMode.EMERGENCY_NEUTRAL
             reason = "calibrating" if self.mode == ControllerMode.CALIBRATING else "buffering_motion"
             return ControlStateMessage.neutral(self._sequence, timestamp, reason=reason)
 
         if self.require_vision and vision_stale:
+            self._pending_vision_activation = False
             if self.mode == ControllerMode.ACTIVE:
                 self.mode = ControllerMode.EMERGENCY_NEUTRAL
             return ControlStateMessage.neutral(self._sequence, timestamp, reason="stale_vision")
