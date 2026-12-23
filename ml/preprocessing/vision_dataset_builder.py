@@ -18,9 +18,9 @@ NONE_SUBMODES: tuple[str, ...] = (
     "driving_grip",
     "driving_grip",
     "driving_grip",
+    "driving_grip",
     "relaxed",
     "relaxed",
-    "index_point",
     "three_fingers",
     "side_fist",
 )

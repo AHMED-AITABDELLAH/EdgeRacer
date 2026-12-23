@@ -28,7 +28,7 @@ def main() -> int:
             "accelerate": "UP",
             "brake": "DOWN",
             "nitro": "SPACE",
-            "drift": "DOWN",
+            "drift": "",
         }
 
     backend = MockKeyBackend() if args.dry_run else WindowsSendInputBackend()

@@ -79,7 +79,7 @@
 
     <network>
         
-        <connection id="edgeracer-motion" service="mqtt/json" address="192.168.1.10:1883" sendTopic="edgeracer/motion/raw" interval="0.02" persistence="true">
+        <connection id="edgeracer-motion" service="mqtt/json" address="192.168.1.5:1883" sendTopic="edgeracer/motion/raw" interval="0.02" persistence="true">
             <send id="accT" keep="false">acc_time</send>
             <send id="accX" keep="false">accX</send>
             <send id="accY" keep="false">accY</send>

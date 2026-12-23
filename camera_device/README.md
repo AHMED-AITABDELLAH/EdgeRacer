@@ -1,6 +1,6 @@
 # Camera Device (Smartphone 2 / Webcam / Synthetic Vision Client)
 
-Implements Smartphone 2 camera acquisition and hand-landmark streaming for EdgeRacer (`NONE`, `OPEN_PALM`, `CLOSED_FIST`, `THUMBS_UP`, `PEACE_SIGN`, and dynamic `SWIRL`).
+Implements Smartphone 2 camera acquisition and hand-landmark streaming for EdgeRacer (`NONE`, `OPEN_PALM`, `POINTING_UP` (index finger raised), `THUMBS_UP`, `PEACE_SIGN`, and dynamic `SWIRL`).
 
 ## Sources
 
@@ -14,7 +14,7 @@ Implements Smartphone 2 camera acquisition and hand-landmark streaming for EdgeR
 # Verify OpenCV, MediaPipe, and WebSockets imports
 .venv\Scripts\python.exe -m camera_device.camera_client.sender --smoke-test
 
-# Stream synthetic continuous gesture session (OPEN_PALM, THUMBS_UP, PEACE_SIGN, SWIRL, CLOSED_FIST)
+# Stream synthetic continuous gesture session (OPEN_PALM, THUMBS_UP, PEACE_SIGN, SWIRL, POINTING_UP deactivation)
 .venv\Scripts\python.exe -m camera_device.camera_client.sender --source synthetic
 
 # Start Smartphone 2 browser camera server

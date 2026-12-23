@@ -116,8 +116,10 @@ class GameControlMapper:
             desired.add(self.bindings["nitro"])
         self._prev_nitro = state.nitro
 
-        if state.drift and not self._prev_drift:
-            desired.add(self.bindings["drift"])
+        # Drift remains deliberately disabled until the target game binding is verified.
+        drift_key = self.bindings.get("drift")
+        if drift_key and state.drift and not self._prev_drift:
+            desired.add(drift_key)
         self._prev_drift = state.drift
 
         self.backend.set_held(desired)

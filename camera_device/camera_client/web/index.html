@@ -104,23 +104,30 @@
     <div class="meta" id="stats">Frames sent: 0 | Hand: NONE | FPS: 0.0</div>
   </div>
 
-  <div class="card">
-    <h1>Synthetic Landmark Test Mode (No Camera Needed)</h1>
+  <div class="card" id="recordCard">
+    <h1>Record Right-Hand Pose Samples</h1>
+    <p>Start the webcam, hold one pose naturally, select its label, and capture one frame. Repeat until the counter reaches 10 for each pose. Only right-hand landmarks are saved; no images or video are stored.</p>
     <div class="row">
-      <button class="secondary" onclick="sendSyntheticPose('NONE')">NONE</button>
-      <button class="secondary" onclick="sendSyntheticPose('OPEN_PALM')">OPEN_PALM</button>
-      <button class="secondary" onclick="sendSyntheticPose('CLOSED_FIST')">CLOSED_FIST</button>
-      <button class="secondary" onclick="sendSyntheticPose('THUMBS_UP')">THUMBS_UP</button>
-      <button class="secondary" onclick="sendSyntheticPose('PEACE_SIGN')">PEACE_SIGN</button>
-      <button class="secondary" onclick="sendSyntheticSwirl()">SWIRL (CW)</button>
+      <select id="recordLabel" aria-label="Pose label">
+        <option value="NONE">NONE — holding phone / normal grip</option>
+        <option value="OPEN_PALM">OPEN_PALM</option>
+        <option value="POINTING_UP">POINTING_UP — index finger up</option>
+        <option value="THUMBS_UP">THUMBS_UP</option>
+        <option value="PEACE_SIGN">PEACE_SIGN</option>
+      </select>
+      <button id="captureBtn" disabled>Capture One Sample</button>
+      <button id="swirlBtn" disabled>Record One SWIRL</button>
     </div>
+    <div class="meta" id="recordStatus">Right hand: not detected | Captured samples: 0/50</div>
   </div>
 
   <script type="module">
     const params = new URLSearchParams(window.location.search);
-    const defaultProto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const wsProto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const wsPort = params.get("ws_port") || "8765";
-    const wsUrl = params.get("ws") || `${defaultProto}//${window.location.hostname}:${wsPort}`;
+    // Always use the page's current host. A LAN IP in the URL can fail when the
+    // page itself was opened through 127.0.0.1, even though the socket is healthy.
+    const wsUrl = `${wsProto}//${window.location.hostname}:${wsPort}`;
 
     const wsBadge = document.getElementById("wsBadge");
     const camBadge = document.getElementById("camBadge");
@@ -142,6 +149,11 @@
     let handLandmarker = null;
     let batch = [];
     let lastSendMs = 0;
+    let latestRightFrame = null;
+    let captureCounts = { NONE: 0, OPEN_PALM: 0, POINTING_UP: 0, THUMBS_UP: 0, PEACE_SIGN: 0 };
+    const recordStatusEl = document.getElementById("recordStatus");
+    const captureBtn = document.getElementById("captureBtn");
+    const swirlBtn = document.getElementById("swirlBtn");
 
     function setBadge(el, text, cls) {
       el.textContent = text;
@@ -150,6 +162,7 @@
 
     function connectWs() {
       if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+      setBadge(wsBadge, "CONNECTING", "warn");
       ws = new WebSocket(wsUrl);
       ws.onopen = () => setBadge(wsBadge, "CONNECTED", "ok");
       ws.onclose = () => {
@@ -204,30 +217,55 @@
       }
     }
 
+    function updateCaptureStatus(serverTotal = null) {
+      const total = Object.values(captureCounts).reduce((a, b) => a + b, 0);
+      const suffix = serverTotal === null ? "" : ` | Saved this run: ${total}/50; server total: ${serverTotal}`;
+      recordStatusEl.textContent = `Right hand: ${latestRightFrame ? "detected" : "not detected"} | ` +
+        Object.entries(captureCounts).map(([k, v]) => `${k} ${v}/10`).join(" | ") + suffix;
+    }
+
     async function loop() {
       if (!running) return;
       if (video.readyState >= 2 && handLandmarker) {
         const nowMs = performance.now();
         const res = handLandmarker.detectForVideo(video, nowMs);
-        const hasHand = res.landmarks && res.landmarks.length > 0;
-        const lms = hasHand ? res.landmarks[0] : [];
-        const handedness = (hasHand && res.handednesses?.[0]?.[0]?.categoryName) || "Unknown";
-        const conf = (hasHand && res.handednesses?.[0]?.[0]?.score) || 0.0;
+        const candidates = (res.landmarks || []).map((landmarks, i) => ({
+          landmarks,
+          handedness: res.handednesses?.[i]?.[0]?.categoryName || "Unknown",
+          confidence: res.handednesses?.[i]?.[0]?.score || 0.0,
+        }));
+        const rightHand = candidates.find((candidate) => candidate.handedness === "Right");
+        const hasRightHand = Boolean(rightHand);
+        const lms = hasRightHand ? rightHand.landmarks : [];
+        latestRightFrame = hasRightHand ? {
+          type: "hand_landmarks",
+          device_id: "phone-web",
+          sequence: seq + 1,
+          timestamp: Date.now() / 1000,
+          source: "phone-web",
+          hand_present: true,
+          handedness: "Right",
+          detector_confidence: Math.min(1, Math.max(0, rightHand.confidence)),
+          landmarks: lms.map((p) => [p.x, p.y, p.z]),
+        } : null;
         drawLandmarks(lms);
         seq += 1;
-        batch.push({
+        batch.push(latestRightFrame || {
           type: "hand_landmarks",
           device_id: "phone-web",
           sequence: seq,
           timestamp: Date.now() / 1000,
           source: "phone-web",
-          hand_present: hasHand,
-          handedness: handedness === "Left" || handedness === "Right" ? handedness : "Unknown",
-          detector_confidence: hasHand ? Math.min(1, Math.max(0, conf)) : 0.0,
-          landmarks: hasHand ? lms.map((p) => [p.x, p.y, p.z]) : [],
+          hand_present: false,
+          handedness: "Unknown",
+          detector_confidence: 0.0,
+          landmarks: [],
         });
         flushBatch(false);
-        statsEl.textContent = `Frames sent: ${framesSent} | Hand: ${hasHand ? handedness : "NONE"}`;
+        captureBtn.disabled = !(running && latestRightFrame && ws?.readyState === WebSocket.OPEN);
+        swirlBtn.disabled = !(running && latestRightFrame && ws?.readyState === WebSocket.OPEN);
+        recordStatusEl.textContent = `Right hand: ${hasRightHand ? "detected" : "not detected"} | Captured: ${Object.values(captureCounts).reduce((a, b) => a + b, 0)}/50 (${Object.entries(captureCounts).map(([k, v]) => `${k} ${v}/10`).join(" | ")})`;
+        statsEl.textContent = `Frames sent: ${framesSent} | Right hand: ${hasRightHand ? "YES" : "NO"}`;
       }
       requestAnimationFrame(loop);
     }
@@ -246,8 +284,9 @@
         setBadge(camBadge, "LOADING MODEL", "warn");
         await ensureLandmarker();
         running = true;
-        setBadge(camBadge, "ACTIVE", "ok");
-        sendStatus("camera_ready", "streaming landmarks");
+        captureCounts = { NONE: 0, OPEN_PALM: 0, POINTING_UP: 0, THUMBS_UP: 0, PEACE_SIGN: 0 };
+        setBadge(camBadge, "ACTIVE — RIGHT HAND ONLY", "ok");
+        sendStatus("camera_ready", "right-hand landmarks only");
         requestAnimationFrame(loop);
       } catch (err) {
         setBadge(camBadge, "DENIED / ERROR", "err");
@@ -261,7 +300,46 @@
         stream.getTracks().forEach((t) => t.stop());
         stream = null;
       }
+      latestRightFrame = null;
+      captureBtn.disabled = true;
+      swirlBtn.disabled = true;
       setBadge(camBadge, "STOPPED", "");
+    };
+
+    captureBtn.onclick = () => {
+      if (!latestRightFrame || !ws || ws.readyState !== WebSocket.OPEN) return;
+      const label = document.getElementById("recordLabel").value;
+      if (captureCounts[label] >= 10) {
+        recordStatusEl.textContent = `${label} already has 10/10 captures. Choose another label.`;
+        return;
+      }
+      const frame = { ...latestRightFrame, sequence: ++seq, timestamp: Date.now() / 1000 };
+      ws.send(JSON.stringify({ type: "capture_labeled_sample", label, frame }));
+      captureCounts[label] += 1;
+      recordStatusEl.textContent = `Saved ${label}: ${captureCounts[label]}/10 | ` +
+        Object.entries(captureCounts).map(([k, v]) => `${k} ${v}/10`).join(" | ");
+    };
+
+    swirlBtn.onclick = () => {
+      if (!latestRightFrame || !ws || ws.readyState !== WebSocket.OPEN) return;
+      // Emit one completed circle from the tracked right-hand palm position.
+      const [cx, cy] = latestRightFrame.landmarks[0];
+      const n = 30;
+      const t0 = Date.now() / 1000;
+      const frames = [];
+      for (let i = 0; i < n; i++) {
+        const a = 2 * Math.PI * i / (n - 1);
+        const dx = 0.11 * Math.cos(a);
+        const dy = 0.11 * Math.sin(a);
+        frames.push({
+          ...latestRightFrame,
+          sequence: ++seq,
+          timestamp: t0 + i / 30,
+          landmarks: latestRightFrame.landmarks.map((p) => [p[0] + dx, p[1] + dy, p[2]]),
+        });
+      }
+      ws.send(JSON.stringify({ type: "hand_landmarks_batch", frames }));
+      statsEl.textContent = "Sent one synthetic SWIRL trajectory using the tracked right hand";
     };
 
     window.sendSyntheticPose = (poseName) => {
@@ -273,8 +351,8 @@
         [0.53, 0.56, 0.0], [0.54, 0.49, 0.0], [0.54, 0.43, 0.0], [0.54, 0.38, 0.0],
         [0.57, 0.58, 0.0], [0.58, 0.52, 0.0], [0.59, 0.47, 0.0], [0.59, 0.43, 0.0],
       ];
-      if (poseName === "CLOSED_FIST") {
-        for (const idx of [6,7,8,10,11,12,14,15,16,18,19,20]) base[idx][1] = 0.63;
+      if (poseName === "POINTING_UP") {
+        for (const idx of [10,11,12,14,15,16,18,19,20]) base[idx][1] = 0.63;
         base[4] = [0.49, 0.60, -0.03];
       } else if (poseName === "PEACE_SIGN") {
         for (const idx of [14,15,16,18,19,20]) base[idx][1] = 0.63;

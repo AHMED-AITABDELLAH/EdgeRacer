@@ -55,7 +55,12 @@ class GeometricGestureClassifier:
         palm_sideways = float(np.clip((0.60 - abs(f["palm_up_cos"])) / 0.40, 0.0, 1.0))
 
         open_score = 4.8 * float(np.mean(is_ext)) + 1.4 * palm_upright + 0.8 * float(f["thumb_straight"] > 0.5)
-        fist_score = 4.4 * float(np.mean(is_curled)) + 1.6 * thumb_tucked + 1.4 * palm_upright
+        pointing_score = (
+            3.8 * is_ext[0]
+            + 2.4 * float(np.mean(is_curled[1:]))
+            + 1.2 * thumb_tucked
+            + 0.8 * palm_upright
+        )
         thumbs_score = 3.8 * float(np.mean(is_curled)) + 2.4 * thumb_out + 2.2 * thumb_up + 1.2 * palm_sideways
         peace_score = (
             2.6 * is_ext[0]
@@ -66,7 +71,7 @@ class GeometricGestureClassifier:
         ) - 3.0 * is_ext[2] - 3.0 * is_ext[3]
 
         none_score = 4.6
-        logits = np.array([none_score, open_score, fist_score, thumbs_score, peace_score], dtype=np.float64)
+        logits = np.array([none_score, open_score, pointing_score, thumbs_score, peace_score], dtype=np.float64)
         probs = _softmax(logits * 1.6)
         self.last_latency_ms = (time.perf_counter() - t0) * 1000.0
         return probs

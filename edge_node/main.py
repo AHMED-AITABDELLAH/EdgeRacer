@@ -81,7 +81,7 @@ def main() -> int:
     swirl_count = 0
     last_swirl_dir = ""
     nitro_flash_until = 0.0
-    drift_flash_until = 0.0
+    # Drift is motion-controlled; there is no vision-triggered Drift badge.
     swirl_flash_until = 0.0
 
     try:
@@ -115,7 +115,6 @@ def main() -> int:
             act_ev = False
             deact_ev = False
             nitro_ev = False
-            drift_ev = False
 
             effective_active = state_manager.mode == ControllerMode.ACTIVE
             for pkt in vis_packets:
@@ -138,11 +137,8 @@ def main() -> int:
                         act_ev = True
                         deact_ev = False
                     nitro_ev = nitro_ev or dec.nitro_event
-                    drift_ev = drift_ev or dec.drift_event
                     if dec.nitro_event:
                         nitro_flash_until = t_loop + 0.6
-                    if dec.drift_event:
-                        drift_flash_until = t_loop + 0.6
                     if dec.swirl_event is not None:
                         swirl_count += 1
                         last_swirl_dir = dec.swirl_event.direction
@@ -151,7 +147,7 @@ def main() -> int:
                     vis_hand_present = pkt.player_present
                     vis_gesture = pkt.gesture
                     vis_conf = pkt.confidence
-                    if pkt.gesture == "CLOSED_FIST" and pkt.confidence >= 0.7:
+                    if pkt.gesture == "POINTING_UP" and pkt.confidence >= 0.7:
                         effective_active = False
                         act_ev = False
                         deact_ev = True
@@ -162,9 +158,7 @@ def main() -> int:
                     elif pkt.gesture == "THUMBS_UP" and pkt.confidence >= 0.7 and effective_active:
                         nitro_ev = True
                         nitro_flash_until = t_loop + 0.6
-                    elif pkt.gesture == "PEACE_SIGN" and pkt.confidence >= 0.7 and effective_active:
-                        drift_ev = True
-                        drift_flash_until = t_loop + 0.6
+                    # PEACE_SIGN is recognized for display only; Drift is motion-controlled.
                     elif pkt.gesture == "SWIRL" and pkt.confidence >= 0.7:
                         swirl_count += 1
                         last_swirl_dir = pkt.direction or "CW"
@@ -181,7 +175,6 @@ def main() -> int:
                     activate_event=act_ev,
                     deactivate_event=deact_ev,
                     nitro_event=nitro_ev,
-                    drift_event=drift_ev,
                     probs=vis_probs,
                     use_edge_events=True,
                 )
@@ -232,7 +225,6 @@ def main() -> int:
                     vision_confidence=vis_conf,
                     vision_probs=vis_probs,
                     nitro_active=(t_loop < nitro_flash_until),
-                    drift_active=(t_loop < drift_flash_until),
                     swirl_count=swirl_count,
                     last_swirl_dir=last_swirl_dir,
                     vision_age_ms=0.0 if vis_age_s == float("inf") else round(vis_age_s * 1000.0, 1),

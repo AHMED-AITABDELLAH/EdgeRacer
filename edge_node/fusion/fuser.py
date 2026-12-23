@@ -23,16 +23,17 @@ def fuse_modalities(
     if vision is not None:
         if vision.use_edge_events:
             if vision.deactivate_event:
-                state_manager.on_gesture("CLOSED_FIST", 1.0)
+                state_manager.on_gesture("POINTING_UP", 1.0)
             elif vision.activate_event:
                 state_manager.on_gesture("OPEN_PALM", 1.0)
             nitro = vision.nitro_event
-            drift = vision.drift_event
+            # Drift deliberately remains unbound until the game key is verified.
+            drift = False
         else:
             state_manager.on_gesture(vision.gesture, vision.confidence)
             if vision.confidence >= 0.7:
                 nitro = vision.gesture == "THUMBS_UP"
-                drift = vision.gesture == "PEACE_SIGN"
+                drift = False
 
     return state_manager.step(
         timestamp=timestamp,

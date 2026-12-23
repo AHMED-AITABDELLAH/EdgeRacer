@@ -75,9 +75,10 @@ class TestEdgeAndDestination(unittest.TestCase):
         held2 = mapper.apply(state, is_stale=False, now=0.02)
         self.assertEqual(held2, {"A", "S"})
 
-        # Edge-triggered drift=True fires once and does not spam on sustained True
+        # Drift is not a camera/game action anymore; it is handled through motion.
+        # A legacy drift=True flag must not alias to the brake key or press anything.
         drift_state = ControlStateMessage(2, 1.05, True, steering=0.0, longitudinal=0.0, drift=True)
-        self.assertEqual(mapper.apply(drift_state, is_stale=False, now=0.03), {"S"})
+        self.assertEqual(mapper.apply(drift_state, is_stale=False, now=0.03), set())
         self.assertEqual(mapper.apply(drift_state, is_stale=False, now=0.04), set())
 
         # Return to neutral first, then verify instant-start variable press duration at -0.4 steering

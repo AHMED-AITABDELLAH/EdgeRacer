@@ -42,7 +42,7 @@ Transport: UDP JSON (default `127.0.0.1:5557`). Smartphone 2 browser camera send
 }
 ```
 
-Pre-classified or edge-emitted discrete gesture events use `VisionEventMessage` (`NONE`, `OPEN_PALM`, `CLOSED_FIST`, `THUMBS_UP`, `PEACE_SIGN`, `SWIRL`):
+Pre-classified or edge-emitted discrete gesture events use `VisionEventMessage` (`NONE`, `OPEN_PALM`, `POINTING_UP`, `THUMBS_UP`, `PEACE_SIGN`, `SWIRL`):
 
 ```json
 {

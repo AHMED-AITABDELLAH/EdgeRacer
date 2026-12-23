@@ -19,7 +19,7 @@ from ml.data_generation.vision_simulator import (
 
 class TestVisionTemporal(unittest.TestCase):
     def test_short_accidental_pose_rejected_and_held_pose_fires_once(self) -> None:
-        engine = VisionGestureEngine(config=VisionEngineConfig(nitro_cooldown_s=0.5, drift_cooldown_s=0.5))
+        engine = VisionGestureEngine(config=VisionEngineConfig(nitro_cooldown_s=0.5))
         t = 100.0
 
         # 2 accidental THUMBS_UP frames surrounded by NONE must NOT fire
@@ -52,34 +52,40 @@ class TestVisionTemporal(unittest.TestCase):
                 nitro_fires_2 += 1
         self.assertEqual(nitro_fires_2, 1)
 
-    def test_peace_sign_rearms_only_after_none_and_fist_wins_immediately(self) -> None:
-        engine = VisionGestureEngine(config=VisionEngineConfig(drift_cooldown_s=0.1))
+    def test_peace_sign_is_not_a_drift_action_and_pointing_up_deactivates(self) -> None:
+        engine = VisionGestureEngine()
         t = 200.0
 
-        # Held PEACE_SIGN fires drift once
-        fires = 0
+        # PEACE_SIGN may still be classified as a pose, but must never emit Drift:
+        # Drift is controlled through motion, not a camera gesture.
+        saw_peace_pose = False
         for _ in range(8):
             t += 0.033
-            dec = engine.process_probabilities({"PEACE_SIGN": 0.95}, hand_present=True, timestamp=t, controller_active=True)
-            if dec.drift_event:
-                fires += 1
-        self.assertEqual(fires, 1)
+            dec = engine.process_probabilities(
+                {"PEACE_SIGN": 0.95}, hand_present=True, timestamp=t, controller_active=True
+            )
+            saw_peace_pose = saw_peace_pose or dec.debounced_gesture == "PEACE_SIGN"
+            self.assertFalse(dec.drift_event)
+        self.assertTrue(saw_peace_pose)
 
-        # Brief 1-frame dip to NONE is NOT enough to re-arm (release_none_k=2)
-        t += 0.2
-        engine.process_probabilities({"NONE": 0.95}, hand_present=True, timestamp=t, controller_active=True)
-        for _ in range(5):
+        # Returning to / repeating the pose still never creates a Drift action.
+        for gesture in ("NONE", "PEACE_SIGN", "PEACE_SIGN", "PEACE_SIGN", "PEACE_SIGN"):
             t += 0.033
-            dec = engine.process_probabilities({"PEACE_SIGN": 0.95}, hand_present=True, timestamp=t, controller_active=True)
+            dec = engine.process_probabilities(
+                {gesture: 0.95}, hand_present=True, timestamp=t, controller_active=True
+            )
             self.assertFalse(dec.drift_event)
 
-        # CLOSED_FIST wins within 2 frames (fist_stable_k=2)
+        # POINTING_UP (index finger raised) wins within 2 frames and deactivates.
         deactivated = False
         for _ in range(2):
             t += 0.033
-            dec = engine.process_probabilities({"CLOSED_FIST": 0.95}, hand_present=True, timestamp=t, controller_active=True)
+            dec = engine.process_probabilities(
+                {"POINTING_UP": 0.95}, hand_present=True, timestamp=t, controller_active=True
+            )
             if dec.deactivate_event:
                 deactivated = True
+                self.assertEqual(dec.debounced_gesture, "POINTING_UP")
         self.assertTrue(deactivated)
 
     def test_swirl_accepts_full_cw_ccw_and_rejects_partial_and_steering_sway(self) -> None:
@@ -140,7 +146,7 @@ class TestVisionTemporal(unittest.TestCase):
         session = generate_continuous_vision_session(seed=123, fps=30.0)
         activated = False
         nitro_count = 0
-        drift_count = 0
+        peace_sign_count = 0
         swirl_count = 0
         deactivated_at_end = False
 
@@ -175,8 +181,11 @@ class TestVisionTemporal(unittest.TestCase):
                 activated = True
             if ctrl.nitro:
                 nitro_count += 1
-            if ctrl.drift:
-                drift_count += 1
+            # PEACE_SIGN is still recognized as a vision pose, but no longer maps
+            # to Drift because that action is controlled through phone motion.
+            if dec.debounced_gesture == "PEACE_SIGN":
+                peace_sign_count += 1
+            self.assertFalse(ctrl.drift)
             if dec.swirl_event is not None:
                 swirl_count += 1
                 # SWIRL must NOT trigger nitro or drift
@@ -189,12 +198,15 @@ class TestVisionTemporal(unittest.TestCase):
 
         self.assertTrue(activated)
         self.assertEqual(nitro_count, 1)
-        self.assertEqual(drift_count, 1)
+        self.assertGreater(peace_sign_count, 0)
         self.assertEqual(swirl_count, 1)
         self.assertTrue(deactivated_at_end)
 
         # Verify require_vision stale fail-safe forces neutral and requires fresh OPEN_PALM
-        open_frames = generate_static_session(1, "OPEN_PALM", n_frames=6, seed=55)
+        # Fail-safe reactivation also follows the right-hand-only policy.
+        open_frames = generate_static_session(
+            1, "OPEN_PALM", n_frames=6, seed=55, handedness="Right"
+        )
         for f, _ in open_frames:
             dec = engine.process_landmark_frame(f, controller_active=(sm.mode == ControllerMode.ACTIVE))
             vs = VisionState(

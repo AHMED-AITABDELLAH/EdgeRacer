@@ -3,21 +3,21 @@
     "size_kb": 104.26,
     "accuracy": 1.0,
     "macro_f1": 1.0,
-    "mean_latency_ms": 3.8342,
-    "p95_latency_ms": 5.6832
+    "mean_latency_ms": 2.2399,
+    "p95_latency_ms": 3.2364
   },
   "tflite_fp32": {
     "size_kb": 27.07,
     "accuracy": 1.0,
     "macro_f1": 1.0,
-    "mean_latency_ms": 0.0032,
-    "p95_latency_ms": 0.0046
+    "mean_latency_ms": 0.0025,
+    "p95_latency_ms": 0.0027
   },
   "tflite_quant": {
     "size_kb": 10.46,
     "accuracy": 1.0,
     "macro_f1": 1.0,
-    "mean_latency_ms": 0.0033,
-    "p95_latency_ms": 0.0052
+    "mean_latency_ms": 0.0023,
+    "p95_latency_ms": 0.0024
   }
 }

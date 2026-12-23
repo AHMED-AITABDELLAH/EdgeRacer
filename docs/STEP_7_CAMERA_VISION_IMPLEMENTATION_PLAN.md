@@ -14,9 +14,9 @@ Keep the agreed gestures, and add one action gesture for a **360° spin / swirl*
 |---|---|---|---|
 | `NONE` | Normal two-handed driving grip, no intentional gesture, or no hand detected | No event | Neutral class |
 | `OPEN_PALM` | Activate controller | Active state | Debounced, latched; only activates while inactive |
-| `CLOSED_FIST` | Deactivate controller | Immediate inactive state and neutral controls | Debounced, latched, highest priority |
+| `POINTING_UP` (index finger extended; other fingers curled) | Deactivate controller | Immediate inactive state and neutral controls | Debounced, latched, highest priority |
 | `THUMBS_UP` | Nitro | `nitro=true` event | Edge-triggered once per gesture, with cooldown |
-| `PEACE_SIGN` | Drift | `drift=true` event | Edge-triggered once per gesture; re-arm only after returning to `NONE` |
+| `PEACE_SIGN` | Recognized pose only (no game action) | No controller action | Remains available for display / future mapping |
 | `SWIRL` | 360° spin / stunt action, if the target game supports a separate binding | `spin=true` event | Edge-triggered once per completed, confidently detected swirl |
 
 ### Important naming / action-mapping distinction
@@ -24,7 +24,7 @@ Keep the agreed gestures, and add one action gesture for a **360° spin / swirl*
 - The **visual gesture name** should be `SWIRL` (or `SPIN_GESTURE`), because it describes what the hand does.
 - A separate **game action** should be called `SPIN` only if the installed game actually has a spin/stunt action and a verified keyboard binding for it.
 - A hand swirl does **not** itself guarantee that the car performs a 360° spin. In many racing games, a 360° car spin is a vehicle maneuver rather than a dedicated button. We must first verify Asphalt Legends' supported action/binding when it is installed. Until verified, the gesture can be detected and shown in the dashboard, but must not inject an assumed game key.
-- If the game has no distinct spin action, `SWIRL` can remain a demonstrable gesture event (or be considered as a candidate replacement for Drift after testing). It should not silently duplicate `DRIFT`.
+- If the game has no distinct spin action, `SWIRL` can remain a demonstrable gesture event; it must not silently duplicate a motion-controlled action.
 
 ### Proposed swirl definition
 
@@ -75,7 +75,7 @@ The camera adapter emits timestamped, sequenced **landmark frames** to the edge.
 
 - Use a **pretrained hand-landmark detector** to obtain 21 landmarks from camera frames.
 - Normalize each hand's landmarks relative to its wrist and palm scale; mirror-normalize left/right hands.
-- Use a compact trained **static-pose classifier** for `NONE`, `OPEN_PALM`, `CLOSED_FIST`, `THUMBS_UP`, `PEACE_SIGN`.
+- Use a compact trained **static-pose classifier** for `NONE`, `OPEN_PALM`, `POINTING_UP` (index raised; other fingers curled), `THUMBS_UP`, `PEACE_SIGN`.
 - Use a separate deterministic **temporal trajectory recognizer** for `SWIRL`, because it depends on motion over time, not one frame.
 - If reliable hand-landmark extraction is unavailable or too slow on Windows/Python 3.13, test the browser-side landmark sender path; keep temporal recognition on the edge.
 
@@ -101,7 +101,7 @@ Reject non-finite values, wrong landmark count, invalid sequence, stale/out-of-o
 Probabilities over:
 
 ```text
-NONE, OPEN_PALM, CLOSED_FIST, THUMBS_UP, PEACE_SIGN
+NONE, OPEN_PALM, POINTING_UP, THUMBS_UP, PEACE_SIGN
 ```
 
 The model output is a probability vector, not a direct keyboard press. The edge temporal/debounce layer validates it before producing an event.
@@ -127,9 +127,9 @@ Extend `VisionEventMessage` / `ControlStateMessage` with explicit event semantic
 ## 5. Safety, Debouncing, and Fusion Rules
 
 1. **Activation:** `OPEN_PALM` is accepted only when controller is inactive; require a stable high-confidence prediction across multiple frames.
-2. **Deactivation:** `CLOSED_FIST` immediately takes priority over all motion and special actions; emit neutral state and release keys.
+2. **Deactivation:** `POINTING_UP` (index finger raised, remaining fingers curled) immediately takes priority over all motion and special actions; emit neutral state and release keys.
 3. **Motion remains independent:** Camera loss must not corrupt angle/velocity motion inference. Whether camera loss deactivates the whole controller is a configurable policy; default for the first camera prototype is monitoring-only, with a `--require-vision` fail-safe option.
-4. **Special actions:** `THUMBS_UP`, `PEACE_SIGN`, and completed `SWIRL` are event-triggered, not repeated every frame. Require release to `NONE` before re-arming and apply a configurable cooldown.
+4. **Special actions:** `THUMBS_UP` is a one-shot Nitro event; `PEACE_SIGN` has no action mapping. Completed `SWIRL` is detected and displayed without injecting a game key until a binding is verified.
 5. **Staleness:** Show camera status as `waiting`, `active`, `stale`, or `disconnected`. If `--require-vision` is enabled, stale vision sends neutral and requires a fresh activation gesture to resume.
 6. **Presence:** No hand is `NONE`, not automatically a gesture. Optional player-presence timeout is a later safety feature; it must not be confused with hand-tracking dropout.
 7. **Privacy:** Process locally; do not persist or transmit video outside the LAN. Store labeled landmark vectors only when explicitly recording a gesture dataset.
@@ -173,7 +173,7 @@ Extend `VisionEventMessage` / `ControlStateMessage` with explicit event semantic
 **Stop for user review before training deployment model.**
 
 ### Step 7.4 — Temporal Debouncer and Gesture Event State Machine
-- Implement confidence thresholds, K-of-N stability, cooldown/re-arm, priority deactivation, one-shot Nitro/Drift, and dynamic `SWIRL` trajectory recognition.
+- Implement confidence thresholds, K-of-N stability, cooldown/re-arm, priority `POINTING_UP` deactivation, one-shot Nitro, and dynamic `SWIRL` trajectory recognition.
 - Simulate driving-grip landmark jitter and partial/false circles.
 - Keep swirl detection separate from static pose classification.
 
@@ -185,7 +185,7 @@ Extend `VisionEventMessage` / `ControlStateMessage` with explicit event semantic
 - Run camera -> landmarks -> classifier/trajectory recognizer -> `VisionEventMessage` -> fusion -> `ControlStateMessage` -> destination dry-run.
 - Preserve motion-only functionality and prove that camera gestures do not perturb steering angle/velocity.
 
-**Tests:** webcam synthetic/video fixtures, UDP or local transport integration, activation/deactivation/key release, Nitro/Drift edge-triggering, disconnect/watchdog.  
+**Tests:** webcam synthetic/video fixtures, UDP or local transport integration, activation/deactivation/key release, Nitro edge-triggering, disconnect/watchdog.
 **Stop for user review.**
 
 ### Step 7.6 — Smartphone 2 Browser Camera
@@ -216,10 +216,10 @@ Extend `VisionEventMessage` / `ControlStateMessage` with explicit event semantic
 
 ## 8. Current Progress
 
-- Gesture vocabulary implemented: `NONE`, `OPEN_PALM`, `CLOSED_FIST`, `THUMBS_UP`, `PEACE_SIGN`, and dynamic `SWIRL` (`SPIN` remains reserved until Asphalt Legends bindings are verified).
-- Steps 7.1–7.6 implemented and verified on synthetic data (`54/54` unit/integration/E2E tests passing):
+- Gesture vocabulary implemented: `NONE`, `OPEN_PALM`, `POINTING_UP`, `THUMBS_UP`, `PEACE_SIGN`, and dynamic `SWIRL` (`SPIN` remains reserved until Asphalt Legends bindings are verified).
+- Steps 7.1–7.6 implemented and verified on synthetic data (`55/55` unit/integration/E2E tests passing):
   - Dependencies installed (`opencv-contrib-python 5.1.0.95`, `mediapipe 1.5.0`, `websockets 17.4`).
   - `HandLandmarkFrameMessage`, wrist/palm-scale/mirror normalization, and 3D articulated hand simulator built.
-  - Quantized TFLite static gesture MLP (`10.46 KB`, `0.0222 ms`, `1.0000` held-out synthetic macro-F1, `0.0` false activations/min) selected over geometric baseline (`0.9531` macro-F1).
-  - Temporal debouncer, priority `CLOSED_FIST` deactivation, one-shot Nitro/Drift, deterministic `SWIRL` trajectory recognizer, dashboard vision panel, and Smartphone 2 HTTP/WebSocket landmark server implemented.
+  - Quantized TFLite static gesture MLP (`10.46 KB`, `~0.015 ms`, `1.0000` held-out synthetic macro-F1, `0.0` false activations/min) selected over geometric baseline (`0.9266` macro-F1).
+  - Temporal debouncer, priority `POINTING_UP` (index-finger) deactivation, one-shot Nitro, deterministic `SWIRL` trajectory recognizer, dashboard vision panel, and Smartphone 2 HTTP/WebSocket landmark server implemented.
 - Remaining: Step 7.7 (verify Asphalt Legends keyboard bindings once installed) and live physical webcam / Smartphone 2 HTTPS testing.

@@ -41,7 +41,7 @@ class ControllerStateManager:
     def on_gesture(self, gesture: str, confidence: float = 1.0, min_confidence: float = 0.7) -> None:
         if confidence < min_confidence:
             return
-        if gesture == "CLOSED_FIST":
+        if gesture == "POINTING_UP":
             self._pending_vision_activation = False
             self.mode = ControllerMode.INACTIVE
         elif gesture == "OPEN_PALM":

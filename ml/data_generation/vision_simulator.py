@@ -3,7 +3,7 @@
 Generates anatomically grounded 21-point MediaPipe-topology hand landmarks in camera
 image coordinates ``(x, y, z)`` for:
 - Static classes: ``NONE`` (driving grip, relaxed, ambiguous), ``OPEN_PALM``,
-  ``CLOSED_FIST``, ``THUMBS_UP``, ``PEACE_SIGN``.
+  ``POINTING_UP`` (index finger raised; other fingers curled), ``THUMBS_UP``, ``PEACE_SIGN``.
 - Dynamic trajectories: ``SWIRL`` (CW/CCW full circular hand motion) as well as
   partial arcs, steering oscillations, and tracking dropouts for false-positive testing.
 """
@@ -153,13 +153,15 @@ def sample_pose_params(
             roll=deg(rng.uniform(-25, 25)),
         )
 
-    if label == "CLOSED_FIST":
+    if label == "POINTING_UP":
+        # Index finger fully extended, while middle/ring/pinky are curled and
+        # the thumb rests across the palm. This is the right-hand deactivation pose.
         return HandPoseParams(
-            index=(deg(rng.uniform(82, 105)), deg(rng.uniform(92, 115)), deg(rng.uniform(55, 85)), deg(rng.uniform(-4, 4))),
-            middle=(deg(rng.uniform(85, 108)), deg(rng.uniform(95, 118)), deg(rng.uniform(55, 85)), deg(rng.uniform(-3, 3))),
-            ring=(deg(rng.uniform(85, 108)), deg(rng.uniform(95, 118)), deg(rng.uniform(55, 85)), deg(rng.uniform(-2, 4))),
+            index=(deg(rng.uniform(0, 12)), deg(rng.uniform(0, 12)), deg(rng.uniform(0, 10)), deg(rng.uniform(-8, 4))),
+            middle=(deg(rng.uniform(82, 105)), deg(rng.uniform(92, 115)), deg(rng.uniform(55, 85)), deg(rng.uniform(-3, 3))),
+            ring=(deg(rng.uniform(82, 105)), deg(rng.uniform(92, 115)), deg(rng.uniform(55, 85)), deg(rng.uniform(-2, 4))),
             pinky=(deg(rng.uniform(82, 105)), deg(rng.uniform(90, 115)), deg(rng.uniform(55, 85)), deg(rng.uniform(0, 6))),
-            thumb=(deg(rng.uniform(18, 38)), deg(rng.uniform(35, 65)), deg(rng.uniform(30, 60)), deg(rng.uniform(45, 80))),
+            thumb=(deg(rng.uniform(20, 40)), deg(rng.uniform(30, 55)), deg(rng.uniform(25, 50)), deg(rng.uniform(35, 65))),
             pitch=deg(rng.uniform(-25, 25)),
             yaw=deg(rng.uniform(-30, 30)),
             roll=deg(rng.uniform(-28, 28)),
@@ -190,8 +192,9 @@ def sample_pose_params(
         )
 
     if label == "NONE":
+        # Keep the single-index-up deactivation pose exclusive to POINTING_UP.
         submode = none_submode or str(
-            rng.choice(["driving_grip", "relaxed", "index_point", "three_fingers", "side_fist"], p=[0.45, 0.25, 0.10, 0.10, 0.10])
+            rng.choice(["driving_grip", "relaxed", "three_fingers", "side_fist"], p=[0.50, 0.25, 0.125, 0.125])
         )
         if submode == "driving_grip":
             return HandPoseParams(
@@ -349,7 +352,7 @@ def generate_continuous_vision_session(
     if include_dropouts:
         segments.append(("NONE", 0.3, "dropout"))
         segments.append(("NONE", 0.5, "steady"))
-    segments.append(("CLOSED_FIST", 0.5, "steady"))
+    segments.append(("POINTING_UP", 0.5, "steady"))
     segments.append(("NONE", 0.5, "steady"))
 
     frames: list[tuple[HandLandmarkFrameMessage, str]] = []

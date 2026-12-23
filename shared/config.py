@@ -44,14 +44,16 @@ DEFAULT_KEY_BINDINGS: dict[str, str] = {
     "accelerate": "W",
     "brake": "S",
     "nitro": "SPACE",
-    "drift": "S",
+    # Drift disabled until the target game's binding is verified. None prevents
+    # accidental reuse of the brake key, which is also "S".
+    "drift": "",
 }
 
 # Valid discrete vision gestures (used when camera modality is enabled)
 STATIC_GESTURES: tuple[str, ...] = (
     "NONE",
     "OPEN_PALM",
-    "CLOSED_FIST",
+    "POINTING_UP",
     "THUMBS_UP",
     "PEACE_SIGN",
 )

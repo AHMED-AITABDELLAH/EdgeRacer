@@ -95,11 +95,27 @@ class TestVisionE2E(unittest.TestCase):
 
         try:
             open_frames = [m for m, _ in generate_static_session(1, "OPEN_PALM", n_frames=6, seed=21, source="phone-web")]
-            thumbs_frames = [m for m, _ in generate_static_session(2, "THUMBS_UP", n_frames=6, seed=22, source="phone-web")]
+            # Game actions are deliberately right-hand only, so make this gesture's
+            # handedness explicit instead of relying on the simulator's random default.
+            left_thumbs_frames = [
+                m
+                for m, _ in generate_static_session(
+                    2, "THUMBS_UP", n_frames=6, seed=22, handedness="Left", source="phone-web"
+                )
+            ]
+            thumbs_frames = [
+                m
+                for m, _ in generate_static_session(
+                    3, "THUMBS_UP", n_frames=6, seed=23, handedness="Right", source="phone-web"
+                )
+            ]
 
             async def _send_ws(ws_port: int) -> None:
                 async with websockets.connect(f"ws://127.0.0.1:{ws_port}") as ws:
                     await ws.send(json.dumps({"type": "hand_landmarks_batch", "frames": [f.to_dict() for f in open_frames]}))
+                    await asyncio.sleep(0.05)
+                    # Left-hand actions must be ignored even after right-hand activation.
+                    await ws.send(json.dumps({"type": "hand_landmarks_batch", "frames": [f.to_dict() for f in left_thumbs_frames]}))
                     await asyncio.sleep(0.05)
                     await ws.send(json.dumps({"type": "hand_landmarks_batch", "frames": [f.to_dict() for f in thumbs_frames]}))
                     await asyncio.sleep(0.05)
@@ -110,7 +126,7 @@ class TestVisionE2E(unittest.TestCase):
                     time.sleep(0.08)
 
             pkts = rx.drain_frames()
-            self.assertEqual(len(pkts), 12)
+            self.assertEqual(len(pkts), 18)
             nitro_fired = False
             for pkt in pkts:
                 assert isinstance(pkt, HandLandmarkFrameMessage)
@@ -129,6 +145,8 @@ class TestVisionE2E(unittest.TestCase):
                     nitro_fired = True
             self.assertEqual(sm.mode, ControllerMode.ACTIVE)
             self.assertTrue(nitro_fired)
+            # The explicit left-hand thumbs-up batch is ignored; Nitro only fires
+            # after the right-hand batch arrives.
         finally:
             rx.stop()
 
@@ -172,7 +190,7 @@ class TestVisionE2E(unittest.TestCase):
                 "50",
                 "--require-vision",
                 "--vision-stale-timeout",
-                "3.0",
+                "5.0",
                 "--quiet",
             ],
             cwd=str(PROJECT_ROOT),
@@ -202,24 +220,32 @@ class TestVisionE2E(unittest.TestCase):
             import threading
 
             motion_thread = threading.Thread(
-                target=lambda: replay_csv(left_pull_csv, motion_cfg, realtime=True, speed=2.5),
+                target=lambda: replay_csv(left_pull_csv, motion_cfg, realtime=True, speed=1.0),
                 daemon=True,
             )
             motion_thread.start()
-            sent_vis = replay_synthetic_landmarks(cam_cfg, realtime=True, speed=2.5, seed=100)
-            motion_thread.join(timeout=10.0)
+            # Stream enough motion samples to keep the edge node's control loop live
+            # for the full vision session, and keep vision below its stale timeout.
+            sent_vis = replay_synthetic_landmarks(cam_cfg, realtime=True, speed=1.0, seed=100)
             self.assertGreater(sent_vis, 100)
             time.sleep(0.25)
 
+            # Inspect the final vision telemetry before the longer motion clip ends;
+            # otherwise the camera naturally becomes stale while motion replay continues.
             tel_end, stale_end = listener.snapshot()
             self.assertFalse(stale_end)
-            # Continuous session ends with CLOSED_FIST -> inactive, and detected 1 SWIRL
+            # Continuous session ends with the index-finger POINTING_UP pose -> inactive, and detected 1 SWIRL
             self.assertEqual(tel_end.mode, "inactive")
-            self.assertGreaterEqual(tel_end.swirl_count, 1)
+            self.assertGreaterEqual(
+                tel_end.swirl_count, 1,
+                msg=f"SWIRL was not detected: gesture={tel_end.vision_gesture}, "
+                    f"vision_packets_rx={tel_end.vision_packets_rx}, status={tel_end.vision_status}",
+            )
             self.assertEqual(tel_end.last_swirl_dir, "CW")
             self.assertGreater(tel_end.vision_packets_rx, 100)
 
-            # Verify destination saw active steering+brake during the run and released keys on CLOSED_FIST
+            motion_thread.join(timeout=10.0)
+            # Verify destination saw active steering+brake during the run and released keys on POINTING_UP
             dest_proc.terminate()
             dest_out, _ = dest_proc.communicate(timeout=5)
             self.assertIn("held=['A', 'S']", dest_out)

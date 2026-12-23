@@ -7,7 +7,7 @@ Aligned with `Smartphone Motion-Controlled Racing Game Proposal.pdf` (Chapters 2
    - Streams timestamped, sequenced `MotionBatchMessage` packets to `edge_node`.
 2. **`camera_device/` (Smartphone 2 — Vision)**
    - Supports laptop webcam (`--source webcam`), Smartphone 2 browser camera over LAN WebSocket (`--source phone-web`), and synthetic/CSV landmark replay (`--source synthetic`).
-   - Streams timestamped, sequenced `HandLandmarkFrameMessage` (21 hand landmarks) or `VisionEventMessage` (`NONE`, `OPEN_PALM`, `CLOSED_FIST`, `THUMBS_UP`, `PEACE_SIGN`, `SWIRL`) to `edge_node`.
+   - Streams timestamped, sequenced `HandLandmarkFrameMessage` (21 hand landmarks) or `VisionEventMessage` (`NONE`, `OPEN_PALM`, `POINTING_UP`, `THUMBS_UP`, `PEACE_SIGN`, `SWIRL`) to `edge_node`.
 3. **`edge_node/` (Laptop A — Edge Processing)**
    - Aligns/resamples IMU streams onto a uniform 100 Hz grid and performs startup neutral calibration.
    - Runs compact TFLite ML inference for smooth continuous steering & longitudinal control.

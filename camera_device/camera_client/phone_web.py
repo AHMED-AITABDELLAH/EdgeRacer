@@ -15,7 +15,8 @@ from typing import Any, Callable
 
 import websockets.asyncio.server as ws_server
 
-from shared.config import DEFAULT_CAMERA_HTTP_PORT, DEFAULT_CAMERA_WS_PORT, PROJECT_ROOT
+from camera_device.camera_client.user_dataset import UserLandmarkRecorder
+from shared.config import DEFAULT_CAMERA_HTTP_PORT, DEFAULT_CAMERA_WS_PORT, PROJECT_ROOT, STATIC_GESTURES
 from shared.messages import HandLandmarkFrameMessage
 
 WEB_DIR = PROJECT_ROOT / "camera_device" / "camera_client" / "web"
@@ -68,6 +69,7 @@ class PhoneWebLandmarkServer:
         web_dir: Path = WEB_DIR,
     ) -> None:
         self.on_frame = on_frame
+        self.user_recorder = UserLandmarkRecorder()
         self.http_host = http_host
         self.http_port = http_port
         self.ws_port = ws_port
@@ -103,6 +105,7 @@ class PhoneWebLandmarkServer:
         self._last_device_id: str | None = None
         self._client_status: str = "waiting"
         self._client_detail: str = ""
+        self._user_samples_saved: int = self.user_recorder.samples_saved
 
     def start(self) -> None:
         if self._httpd is not None:
@@ -191,6 +194,31 @@ class PhoneWebLandmarkServer:
                 self._client_detail = str(data.get("detail", ""))
             return 0
 
+        # Recording is an explicit browser button action. Only pose landmarks and
+        # labels are stored; frames/images are never written to disk.
+        if msg_type == "capture_labeled_sample":
+            label = data.get("label")
+            frame_data = data.get("frame")
+            if label not in STATIC_GESTURES or not isinstance(frame_data, dict):
+                with self._lock:
+                    self._frames_rejected += 1
+                return 0
+            normalized = dict(frame_data)
+            normalized.setdefault("source", "phone-web")
+            try:
+                frame = HandLandmarkFrameMessage.from_dict(normalized)
+                saved_total = self.user_recorder.save(frame, label)
+            except ValueError as exc:
+                with self._lock:
+                    self._frames_rejected += 1
+                    self._client_detail = str(exc)
+                return 0
+            with self._lock:
+                self._client_status = "recording"
+                self._user_samples_saved = saved_total
+                self._client_detail = f"Saved {saved_total} right-hand {label} samples"
+            return 0
+
         items = data.get("frames") if msg_type == "hand_landmarks_batch" else [data]
         if not isinstance(items, list):
             with self._lock:
@@ -251,6 +279,7 @@ class PhoneWebLandmarkServer:
                 "frame_age_s": age_s,
                 "client_status": self._client_status,
                 "client_detail": self._client_detail,
+                "user_samples_saved": self._user_samples_saved,
             }
 
     def __enter__(self) -> PhoneWebLandmarkServer:
